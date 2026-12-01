@@ -931,16 +931,16 @@ wait_ready() {
 			if [ "$OS" = darwin ]; then
 				health_summary limited_as_user
 				say "Stackstead is running"
-				note "Open http://$listen/ from this Mac to create the admin account"
+				note "Open http://$listen/ to create the admin account"
 				note "Logs: $LOG"
-				note "Setup token (only needed when not on this Mac): grep setup_token $LOG"
+				note "Setup token (the page asks for it): grep setup_token $LOG"
 			else
 				if have runuser; then
 					health_summary runuser_limited
 				fi
 				say "Stackstead is running"
-				note "Open http://$listen/ from this machine to create the admin account"
-				note "Remote? use the setup token: journalctl -u $SERVICE_NAME | grep setup_token"
+				note "Open http://$listen/ to create the admin account"
+				note "Setup token (the page asks for it): journalctl -u $SERVICE_NAME | grep setup_token"
 			fi
 			return 0
 		fi

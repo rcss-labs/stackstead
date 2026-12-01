@@ -154,12 +154,12 @@ func setupBody(token string) string {
 	return fmt.Sprintf(`{"username":"admin","password":%q,"setupToken":%q}`, adminPassword, token)
 }
 
-func TestSetupFromLoopbackCreatesAdmin(t *testing.T) {
+func TestSetupWithTokenCreatesAdmin(t *testing.T) {
 	env := newTestEnv(t, "tok-123")
 	if rec := env.do(t, http.MethodGet, "/api/setup/status", ""); !strings.Contains(rec.Body.String(), `"needsSetup":true`) {
 		t.Fatalf("status before setup = %s", rec.Body)
 	}
-	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback); rec.Code != http.StatusNoContent {
+	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody("tok-123"), fromLoopback); rec.Code != http.StatusNoContent {
 		t.Fatalf("setup status = %d, body %s", rec.Code, rec.Body)
 	}
 	if rec := env.do(t, http.MethodGet, "/api/setup/status", ""); !strings.Contains(rec.Body.String(), `"needsSetup":false`) {
@@ -180,36 +180,28 @@ func TestSetupFromRemoteRequiresToken(t *testing.T) {
 	}
 }
 
-func TestSetupThroughLocalProxyRequiresToken(t *testing.T) {
+// A reverse proxy on this host connects from loopback, and nginx's default
+// proxy_pass sends the upstream address as Host and no forwarding header, so
+// such a request cannot be told from a local one. Setup therefore needs the
+// token whatever the peer address, Host and headers say.
+func TestSetupFromLoopbackRequiresToken(t *testing.T) {
+	for _, host := range []string{"127.0.0.1:8420", "localhost:8420", "LOCALHOST", "[::1]:8420", "evil.com", "evil.com:8420"} {
+		t.Run(host, func(t *testing.T) {
+			env := newTestEnv(t, "tok-123")
+			if rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback, withHost(host)); rec.Code != http.StatusForbidden {
+				t.Errorf("no token: status = %d, want 403", rec.Code)
+			}
+			if rec := env.do(t, http.MethodPost, "/api/setup", setupBody("wrong"), fromLoopback, withHost(host)); rec.Code != http.StatusForbidden {
+				t.Errorf("wrong token: status = %d, want 403", rec.Code)
+			}
+		})
+	}
 	env := newTestEnv(t, "tok-123")
 	for _, header := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP"} {
 		rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback, withHeader(header, "203.0.113.9"))
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("loopback with %s: status = %d, want 403", header, rec.Code)
 		}
-	}
-}
-
-func TestSetupFromLoopbackChecksHostHeader(t *testing.T) {
-	tests := []struct {
-		host string
-		want int
-	}{
-		{"evil.com", http.StatusForbidden},
-		{"evil.com:8420", http.StatusForbidden},
-		{"localhost:8420", http.StatusNoContent},
-		{"LOCALHOST", http.StatusNoContent},
-		{"[::1]:8420", http.StatusNoContent},
-		{"127.0.0.1:8420", http.StatusNoContent},
-	}
-	for _, tt := range tests {
-		t.Run(tt.host, func(t *testing.T) {
-			env := newTestEnv(t, "tok-123")
-			rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback, withHost(tt.host))
-			if rec.Code != tt.want {
-				t.Errorf("Host %q: status = %d, want %d", tt.host, rec.Code, tt.want)
-			}
-		})
 	}
 }
 
@@ -223,14 +215,14 @@ func TestSetupRejectsEmptyTokenWhenServerHasNone(t *testing.T) {
 func TestSetupWhenAdminExists(t *testing.T) {
 	env := newTestEnv(t, "tok-123")
 	env.createAdmin(t)
-	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback); rec.Code != http.StatusConflict {
+	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody("tok-123"), fromLoopback); rec.Code != http.StatusConflict {
 		t.Errorf("status = %d, want 409", rec.Code)
 	}
 }
 
 func TestSetupRejectsWeakPassword(t *testing.T) {
-	env := newTestEnv(t, "")
-	rec := env.do(t, http.MethodPost, "/api/setup", `{"username":"admin","password":"short","setupToken":""}`, fromLoopback)
+	env := newTestEnv(t, "tok-123")
+	rec := env.do(t, http.MethodPost, "/api/setup", `{"username":"admin","password":"short","setupToken":"tok-123"}`, fromLoopback)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", rec.Code)
 	}

@@ -605,9 +605,9 @@ backup still running is skipped, not queued.
 
 ## Setup
 
-These routes work without a session while no admin account exists. They are
-allowed from this machine (a direct loopback connection with no forwarding
-headers), or from anywhere with the setup token printed in the service log.
+These routes work without a session while no admin account exists. They
+always need the setup token printed in the service log, also from the machine
+itself: a reverse proxy on the same host cannot be told from a local client.
 Once an admin exists they answer `409`. A connected server can never reach
 them.
 

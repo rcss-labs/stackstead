@@ -177,8 +177,8 @@ command: install 0.3.0 once the old way (run the script again, or install the ne
 - **From source, by hand:** build with `make build` and follow the
   [manual systemd steps](docs/install.md#manual-install-systemd).
 
-Stackstead listens on `127.0.0.1:8420`. Open it on the host and create your admin account;
-from another machine you also need the one-time setup token from
+Stackstead listens on `127.0.0.1:8420`. Open it and create your admin account;
+the page asks for the one-time setup token from
 `journalctl -u stackstead | grep setup_token` (on macOS from
 `~/Library/Logs/Stackstead/stackstead.log`). The service user is in the `docker` group, which
 is root-equivalent on the host, so keep it on localhost or behind a TLS proxy.

@@ -39,8 +39,8 @@ print_fresh_install_hints() {
     printf '%s\n' \
         'Stackstead is installed and started. Finish setup in a browser on this host:' \
         '  http://127.0.0.1:8420' \
-        'To set it up from another machine, use the one-time setup token from:' \
-        '  journalctl -u stackstead' \
+        'The page asks for the one-time setup token; find it with:' \
+        '  journalctl -u stackstead | grep setup_token' \
         'Config: /etc/stackstead/config.yaml (restart the service after editing).'
 }
 

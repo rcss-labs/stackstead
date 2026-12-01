@@ -104,7 +104,7 @@ export function SetupScreen() {
       syncDerived();
       setSubmitted(false);
       if (err instanceof ApiError && err.status === 403) {
-        setError('A setup token is required unless you open this page from the machine itself. Enter the token shown in the server log.');
+        setError('The setup token is missing or wrong. Enter the token shown in the server log.');
       } else if (err instanceof ApiError && err.status > 0) {
         setError(err.message);
       } else {
@@ -134,7 +134,7 @@ export function SetupScreen() {
         <Field label="Confirm password" id="setup-confirm" error={confirmError}>
           {({ readOnly: _, ...c }) => <input {...c} ref={confirmInput} type="password" autoComplete="new-password" required onChange={syncDerived} />}
         </Field>
-        <Field label="Setup token (optional)" id="setup-token" hint={SETUP_TOKEN_HINT}>
+        <Field label="Setup token" id="setup-token" hint={SETUP_TOKEN_HINT}>
           {({ readOnly: _, ...c }) => (
             <input {...c} ref={tokenInput} type="text" autoComplete="off" spellCheck={false} autoCapitalize="off" />
           )}

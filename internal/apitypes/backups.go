@@ -263,7 +263,7 @@ type HostRestoreUploaded struct {
 }
 
 // HostRestoreInspectRequest asks what an archive holds and what it would
-// overwrite. SetupToken is needed unless the request comes from this machine.
+// overwrite. SetupToken is always needed.
 type HostRestoreInspectRequest struct {
 	Source     HostRestoreSource `json:"source"`
 	SetupToken string            `json:"setupToken"`

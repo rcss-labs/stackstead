@@ -37,8 +37,8 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if !s.setupAllowed(r, req.SetupToken) {
-		writeError(w, http.StatusForbidden, "setup is only allowed from this machine or with the setup token from the service log")
+	if !s.setupAllowed(req.SetupToken) {
+		writeError(w, http.StatusForbidden, setupTokenRequired)
 		return
 	}
 	err := s.opts.Auth.CreateAdmin(r.Context(), req.Username, req.Password)
@@ -55,45 +55,17 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *server) setupAllowed(r *http.Request, token string) bool {
-	if s.opts.SetupToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.opts.SetupToken)) == 1 {
-		return true
-	}
-	return isDirectLoopback(r)
-}
+// setupAllowed reports whether the request carries the one-time setup token.
+// There is no exemption for requests from this machine: a reverse proxy on the
+// same host connects from loopback, and one that keeps its defaults (nginx
+// sends the upstream address as Host and adds no forwarding header) is
+// indistinguishable from a local browser, so every remote client behind it
+// would count as local.
+// setupTokenRequired is the 403 message of every setup route.
+const setupTokenRequired = "the setup token from the service log is required"
 
-// isDirectLoopback reports whether the request came from this machine without
-// passing through a proxy. A reverse proxy on the same host connects from
-// loopback too, so any forwarding header means the real client may be remote.
-// The Host must also name this machine: otherwise a DNS-rebinding page or a
-// proxy that adds no forwarding headers could ride the loopback connection.
-func isDirectLoopback(r *http.Request) bool {
-	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip"} {
-		if r.Header.Get(h) != "" {
-			return false
-		}
-	}
-	if !isLoopbackHostname(hostnameOf(r.Host)) {
-		return false
-	}
-	ip := net.ParseIP(remoteHost(r))
-	return ip != nil && ip.IsLoopback()
-}
-
-// hostnameOf strips an optional port, handling bracketed IPv6 like "[::1]:8420".
-func hostnameOf(hostport string) string {
-	if host, _, err := net.SplitHostPort(hostport); err == nil {
-		return host
-	}
-	return strings.Trim(hostport, "[]")
-}
-
-func isLoopbackHostname(host string) bool {
-	switch strings.ToLower(host) {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	}
-	return false
+func (s *server) setupAllowed(token string) bool {
+	return s.opts.SetupToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.opts.SetupToken)) == 1
 }
 
 func remoteHost(r *http.Request) string {

@@ -81,13 +81,16 @@ func newRestoreEnv(t *testing.T, setupToken string) *restoreEnv {
 	return env
 }
 
+// withSetupToken sends the setup token every setup-restore route requires.
+func withSetupToken(r *http.Request) { r.Header.Set("X-Stackstead-Setup-Token", "tok-123") }
+
 func startBody(token string) string {
 	return fmt.Sprintf(`{"source":{"kind":"path","path":"/srv/backups/a.tar.gz"},"startStacks":true,"confirmedDigest":"digest-1","setupToken":%q}`, token)
 }
 
 func (e *restoreEnv) start(t *testing.T) apitypes.HostRestoreStarted {
 	t.Helper()
-	rec := e.do(t, http.MethodPost, "/api/setup/restore/start", startBody(""), fromLoopback)
+	rec := e.do(t, http.MethodPost, "/api/setup/restore/start", startBody(""), withSetupToken)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("start = %d %s", rec.Code, rec.Body)
 	}
@@ -121,6 +124,11 @@ func TestSetupRestoreForbiddenWithoutToken(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s from a remote client without the token = %d %s, want 403", c.path, rec.Code, rec.Body)
 		}
+		// A loopback peer is not proof of a local user: a proxy on this host looks the same.
+		rec = env.do(t, http.MethodPost, c.path, c.body, withHeader("Content-Type", c.ctype), fromLoopback)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s from loopback without the token = %d %s, want 403", c.path, rec.Code, rec.Body)
+		}
 	}
 	if _, err := os.Stat(env.fake.upload); !errors.Is(err, os.ErrNotExist) {
 		t.Error("a refused upload was written to disk")
@@ -136,14 +144,14 @@ func TestSetupRestoreForbiddenWithoutToken(t *testing.T) {
 }
 
 func TestSetupRestore409WhenAdminExists(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	env.createAdmin(t)
 	for _, c := range []struct{ path, body, ctype string }{
 		{"/api/setup/restore/upload", "archive bytes", "application/gzip"},
 		{"/api/setup/restore/inspect", `{"source":{"kind":"path","path":"/a"}}`, "application/json"},
 		{"/api/setup/restore/start", startBody(""), "application/json"},
 	} {
-		rec := env.do(t, http.MethodPost, c.path, c.body, fromLoopback, withHeader("Content-Type", c.ctype))
+		rec := env.do(t, http.MethodPost, c.path, c.body, withSetupToken, withHeader("Content-Type", c.ctype))
 		if rec.Code != http.StatusConflict {
 			t.Errorf("%s with an admin = %d %s, want 409", c.path, rec.Code, rec.Body)
 		}
@@ -183,13 +191,13 @@ func (r *diskCheckingReader) Read(p []byte) (int, error) {
 }
 
 func TestSetupRestoreUploadStreamsToDisk(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	const size = 64 << 20
 	// The upload is written under a temporary name and renamed when complete.
 	body := &diskCheckingReader{t: t, path: env.fake.upload + ".partial", size: size, readSize: 64 << 10}
 	req := httptest.NewRequest(http.MethodPost, "/api/setup/restore/upload", body)
 	req.Header.Set("Content-Type", "application/gzip")
-	fromLoopback(req)
+	withSetupToken(req)
 	rec := httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -214,7 +222,7 @@ func TestSetupRestoreUploadStreamsToDisk(t *testing.T) {
 	}
 
 	// A second upload replaces the first.
-	rec = env.do(t, http.MethodPost, "/api/setup/restore/upload", "small", fromLoopback, withHeader("Content-Type", "application/gzip"))
+	rec = env.do(t, http.MethodPost, "/api/setup/restore/upload", "small", withSetupToken, withHeader("Content-Type", "application/gzip"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("second upload = %d %s", rec.Code, rec.Body)
 	}
@@ -225,16 +233,16 @@ func TestSetupRestoreUploadStreamsToDisk(t *testing.T) {
 
 func TestSetupRestoreProgressRequiresRestoreToken(t *testing.T) {
 	env := newRestoreEnv(t, "tok-123")
-	if rec := env.do(t, http.MethodGet, "/api/setup/restore/progress", "", fromLoopback, withHeader("X-Restore-Token", "anything")); rec.Code != http.StatusForbidden {
+	if rec := env.do(t, http.MethodGet, "/api/setup/restore/progress", "", withSetupToken, withHeader("X-Restore-Token", "anything")); rec.Code != http.StatusForbidden {
 		t.Errorf("progress with no restore running = %d, want 403", rec.Code)
 	}
 	started := env.start(t)
 	env.ops.Wait(started.Operation.ID)
 	for name, opts := range map[string][]func(*http.Request){
-		"no token":                 {fromLoopback},
-		"wrong header":             {fromLoopback, withHeader("X-Restore-Token", "wrong")},
-		"setup token in header":    {fromLoopback, withHeader("X-Restore-Token", "tok-123")},
-		"restore token in the URL": {fromLoopback, func(r *http.Request) { r.URL.RawQuery = "token=" + started.RestoreToken }},
+		"no token":                 {withSetupToken},
+		"wrong header":             {withSetupToken, withHeader("X-Restore-Token", "wrong")},
+		"setup token in header":    {withSetupToken, withHeader("X-Restore-Token", "tok-123")},
+		"restore token in the URL": {withSetupToken, func(r *http.Request) { r.URL.RawQuery = "token=" + started.RestoreToken }},
 	} {
 		if rec := env.do(t, http.MethodGet, "/api/setup/restore/progress", "", opts...); rec.Code != http.StatusForbidden {
 			t.Errorf("%s = %d, want 403", name, rec.Code)
@@ -255,7 +263,7 @@ func TestSetupRestoreProgressRequiresRestoreToken(t *testing.T) {
 }
 
 func TestSetupRestoreStartCallsRestartAfterSuccess(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	started := env.start(t)
 	if !env.restarted(5 * time.Second) {
 		t.Fatal("Restart was not called after a successful restore")
@@ -270,12 +278,12 @@ func TestSetupRestoreStartCallsRestartAfterSuccess(t *testing.T) {
 }
 
 func TestSetupRestoreStartUsesTheUpload(t *testing.T) {
-	env := newRestoreEnv(t, "")
-	if rec := env.do(t, http.MethodPost, "/api/setup/restore/upload", "archive", fromLoopback, withHeader("Content-Type", "application/gzip")); rec.Code != http.StatusOK {
+	env := newRestoreEnv(t, "tok-123")
+	if rec := env.do(t, http.MethodPost, "/api/setup/restore/upload", "archive", withSetupToken, withHeader("Content-Type", "application/gzip")); rec.Code != http.StatusOK {
 		t.Fatalf("upload = %d %s", rec.Code, rec.Body)
 	}
 	body := `{"source":{"kind":"upload","path":"/etc/shadow"},"startStacks":false,"confirmedDigest":"digest-1"}`
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", body, fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", body, withSetupToken)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("start = %d %s", rec.Code, rec.Body)
 	}
@@ -291,7 +299,7 @@ func TestSetupRestoreStartUsesTheUpload(t *testing.T) {
 }
 
 func TestSetupRestoreStartDoesNotRestartOnFailure(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	env.fake.lateErr = errors.New("disk full")
 	started := env.start(t)
 	env.ops.Wait(started.Operation.ID)
@@ -310,9 +318,9 @@ func TestSetupRestoreStartDoesNotRestartOnFailure(t *testing.T) {
 }
 
 func TestSetupRestoreStartRefusesChangedConflicts(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	env.fake.earlyErr = fmt.Errorf("wrapped: %w", backup.ErrConflictsChanged)
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", startBody(""), fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", startBody(""), withSetupToken)
 	if rec.Code != http.StatusConflict || decodeErrorBody(t, rec).Code != "conflicts_changed" {
 		t.Fatalf("start = %d %s, want 409 conflicts_changed", rec.Code, rec.Body)
 	}
@@ -322,10 +330,10 @@ func TestSetupRestoreStartRefusesChangedConflicts(t *testing.T) {
 }
 
 func TestSetupRestoreOnlyOneAtATime(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	env.drainRestarts(t)
 	env.start(t)
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", startBody(""), fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", startBody(""), withSetupToken)
 	if rec.Code != http.StatusConflict || decodeErrorBody(t, rec).Code != "restore_running" {
 		t.Fatalf("second start = %d %s, want 409 restore_running", rec.Code, rec.Body)
 	}
@@ -354,7 +362,7 @@ func (e *restoreEnv) startSlowUpload(t *testing.T) (release func(), result <-cha
 	pr, pw := io.Pipe()
 	req := httptest.NewRequest(http.MethodPost, "/api/setup/restore/upload", pr)
 	req.Header.Set("Content-Type", "application/gzip")
-	fromLoopback(req)
+	withSetupToken(req)
 	out := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		rec := httptest.NewRecorder()
@@ -371,10 +379,10 @@ func (e *restoreEnv) startSlowUpload(t *testing.T) (release func(), result <-cha
 }
 
 func TestSetupRestoreOverlappingUploads(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	release, first := env.startSlowUpload(t)
 
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/upload", "second", fromLoopback, withHeader("Content-Type", "application/gzip"))
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/upload", "second", withSetupToken, withHeader("Content-Type", "application/gzip"))
 	if rec.Code != http.StatusConflict {
 		t.Errorf("an upload during another = %d %s, want 409", rec.Code, rec.Body)
 	}
@@ -392,9 +400,9 @@ func TestSetupRestoreOverlappingUploads(t *testing.T) {
 }
 
 func TestSetupRestoreStartRefusesAnUploadInProgress(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	release, first := env.startSlowUpload(t)
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", `{"source":{"kind":"upload"},"confirmedDigest":"digest-1"}`, fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", `{"source":{"kind":"upload"},"confirmedDigest":"digest-1"}`, withSetupToken)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("start from an upload in progress = %d %s, want 409", rec.Code, rec.Body)
 	}
@@ -406,11 +414,11 @@ func TestSetupRestoreStartRefusesAnUploadInProgress(t *testing.T) {
 }
 
 func TestSetupRemovesALeftoverUpload(t *testing.T) {
-	env := newRestoreEnv(t, "")
-	if rec := env.do(t, http.MethodPost, "/api/setup/restore/upload", "archive", fromLoopback, withHeader("Content-Type", "application/gzip")); rec.Code != http.StatusOK {
+	env := newRestoreEnv(t, "tok-123")
+	if rec := env.do(t, http.MethodPost, "/api/setup/restore/upload", "archive", withSetupToken, withHeader("Content-Type", "application/gzip")); rec.Code != http.StatusOK {
 		t.Fatalf("upload = %d", rec.Code)
 	}
-	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback); rec.Code != http.StatusNoContent {
+	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody("tok-123"), withSetupToken); rec.Code != http.StatusNoContent {
 		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
 	}
 	if _, err := os.Stat(env.fake.upload); !errors.Is(err, os.ErrNotExist) {
@@ -419,7 +427,7 @@ func TestSetupRemovesALeftoverUpload(t *testing.T) {
 }
 
 func TestSetupRemovesALeftoverPartialUpload(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	partial := env.fake.upload + ".partial"
 	if err := os.MkdirAll(filepath.Dir(partial), 0o700); err != nil {
 		t.Fatal(err)
@@ -427,7 +435,7 @@ func TestSetupRemovesALeftoverPartialUpload(t *testing.T) {
 	if err := os.WriteFile(partial, []byte("half"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback); rec.Code != http.StatusNoContent {
+	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody("tok-123"), withSetupToken); rec.Code != http.StatusNoContent {
 		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
 	}
 	if _, err := os.Stat(partial); !errors.Is(err, os.ErrNotExist) {
@@ -437,9 +445,9 @@ func TestSetupRemovesALeftoverPartialUpload(t *testing.T) {
 
 // An upload still running when setup completes is thrown away at its end.
 func TestSetupDuringAnUploadDiscardsIt(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	release, first := env.startSlowUpload(t)
-	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody(""), fromLoopback); rec.Code != http.StatusNoContent {
+	if rec := env.do(t, http.MethodPost, "/api/setup", setupBody("tok-123"), withSetupToken); rec.Code != http.StatusNoContent {
 		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
 	}
 	release()
@@ -454,10 +462,10 @@ func TestSetupDuringAnUploadDiscardsIt(t *testing.T) {
 }
 
 func TestSetupRestoreInspectPassesPassphrase(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	env.fake.summary = backup.HostSummary{Manifest: backup.Manifest{Host: "old"}, ConflictsDigest: "digest-1", Encrypted: true, KeyID: "0123456789abcdef"}
 	body := `{"source":{"kind":"path","path":"/srv/backups/a.tar.gz.enc"},"passphrase":"open sesame passphrase"}`
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/inspect", body, fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/inspect", body, withSetupToken)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("inspect = %d %s", rec.Code, rec.Body)
 	}
@@ -474,9 +482,9 @@ func TestSetupRestoreInspectPassesPassphrase(t *testing.T) {
 }
 
 func TestSetupRestoreStartPassesAcknowledgement(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	body := `{"source":{"kind":"path","path":"/srv/backups/a.tar.gz"},"startStacks":false,"confirmedDigest":"digest-1","allowUnencrypted":true,"passphrase":"p-for-start"}`
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", body, fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/start", body, withSetupToken)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("start = %d %s", rec.Code, rec.Body)
 	}
@@ -502,13 +510,13 @@ func TestSetupRestoreErrorCodes(t *testing.T) {
 		{backup.ErrUnencryptedArchive, "unencrypted_archive"},
 		{fmt.Errorf("%w: %w", backup.ErrArchiveDamaged, backup.ErrArchiveTampered), "archive_tampered"},
 	} {
-		env := newRestoreEnv(t, "")
+		env := newRestoreEnv(t, "tok-123")
 		env.fake.earlyErr = tc.err
 		for path, body := range map[string]string{
 			"/api/setup/restore/inspect": `{"source":{"kind":"path","path":"/a.tar.gz"}}`,
 			"/api/setup/restore/start":   `{"source":{"kind":"path","path":"/a.tar.gz"},"confirmedDigest":"digest-1"}`,
 		} {
-			rec := env.do(t, http.MethodPost, path, body, fromLoopback)
+			rec := env.do(t, http.MethodPost, path, body, withSetupToken)
 			var e apitypes.ErrorBody
 			_ = json.Unmarshal(rec.Body.Bytes(), &e)
 			if rec.Code != http.StatusUnprocessableEntity || e.Code != tc.code {
@@ -519,11 +527,11 @@ func TestSetupRestoreErrorCodes(t *testing.T) {
 }
 
 func TestSetupRestoreSummaryIncludesForeignAndRisks(t *testing.T) {
-	env := newRestoreEnv(t, "")
+	env := newRestoreEnv(t, "tok-123")
 	risk := backup.ComposeRisk{Stack: "web", File: "compose.yaml", Service: "app", Kind: "host_bind", Detail: "/:/host"}
 	env.fake.summary = backup.HostSummary{Manifest: backup.Manifest{Host: "old"}, ConflictsDigest: "digest-1", Foreign: true, Risks: []backup.ComposeRisk{risk}}
 	body := `{"source":{"kind":"path","path":"/srv/backups/a.tar.gz"}}`
-	rec := env.do(t, http.MethodPost, "/api/setup/restore/inspect", body, fromLoopback)
+	rec := env.do(t, http.MethodPost, "/api/setup/restore/inspect", body, withSetupToken)
 	var sum apitypes.HostRestoreSummary
 	if err := json.Unmarshal(rec.Body.Bytes(), &sum); err != nil || !sum.Foreign ||
 		len(sum.Risks) != 1 || sum.Risks[0] != apitypes.BackupComposeRisk(risk) {
@@ -531,7 +539,7 @@ func TestSetupRestoreSummaryIncludesForeignAndRisks(t *testing.T) {
 	}
 
 	env.fake.summary = backup.HostSummary{Manifest: backup.Manifest{Host: "old"}, ConflictsDigest: "digest-1"}
-	rec = env.do(t, http.MethodPost, "/api/setup/restore/inspect", body, fromLoopback)
+	rec = env.do(t, http.MethodPost, "/api/setup/restore/inspect", body, withSetupToken)
 	if !strings.Contains(rec.Body.String(), `"risks":[]`) {
 		t.Errorf("summary = %s, want an empty risks list, not null", rec.Body)
 	}
