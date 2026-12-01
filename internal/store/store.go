@@ -248,8 +248,42 @@ func FileURI(path string) string {
 	return "file:" + strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(path)
 }
 
+// keepPrivate makes the database file, and the WAL files SQLite keeps next to
+// it, readable by their owner only. The database holds credentials in plain
+// text, and SQLite would create it with the umask (usually 0644): private only
+// while the data directory is, which is not ours to assume when the directory
+// already existed. SQLite gives new -wal and -shm files the main file's mode.
+func keepPrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
+		info, err := os.Stat(name)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("open database: %w", err)
+		}
+		if info.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, 0o600); err != nil {
+			return fmt.Errorf("database file %s is readable by other users and cannot be made private: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // Open opens (or creates) the database at path and migrates it to the latest schema.
 func Open(path string) (*sql.DB, error) {
+	if err := keepPrivate(path); err != nil {
+		return nil, err
+	}
 	dsn := FileURI(path) + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

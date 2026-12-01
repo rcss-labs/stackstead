@@ -313,3 +313,57 @@ func TestMigration8Tables(t *testing.T) {
 		t.Errorf("image_versions = %d after image delete, want 0 (cascade)", n)
 	}
 }
+
+// The database holds peer, registry, GitHub and S3 credentials in plain text.
+// A data directory that already exists keeps its own mode, so the file must be
+// private whatever the directory and the umask allow.
+func TestOpenKeepsDatabaseFilePrivate(t *testing.T) {
+	fileMode := func(t *testing.T, path string) os.FileMode {
+		t.Helper()
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Mode().Perm()
+	}
+
+	t.Run("new database in a world-readable directory", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "stackstead.db")
+		db, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		for _, name := range []string{path, path + "-wal", path + "-shm"} {
+			if got := fileMode(t, name); got != 0o600 {
+				t.Errorf("%s mode = %o, want 600", filepath.Base(name), got)
+			}
+		}
+	})
+
+	t.Run("existing world-readable database is tightened", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "stackstead.db")
+		db, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		db, err = store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if got := fileMode(t, path); got != 0o600 {
+			t.Errorf("mode = %o, want 600", got)
+		}
+	})
+}
