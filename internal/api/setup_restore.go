@@ -118,8 +118,8 @@ func (s *server) setupGate(w http.ResponseWriter, r *http.Request, bodyToken str
 	if token == "" {
 		token = r.Header.Get(setupTokenHeader)
 	}
-	if !s.setupAllowed(r, token) {
-		writeError(w, http.StatusForbidden, "setup is only allowed from this machine or with the setup token from the service log")
+	if !s.setupAllowed(token) {
+		writeError(w, http.StatusForbidden, setupTokenRequired)
 		return false
 	}
 	has, err := s.opts.Auth.HasAdmin(r.Context())

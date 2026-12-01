@@ -95,8 +95,8 @@ the service after editing it.
 
 ## First run
 
-The first visit creates the admin account. On the host itself that needs nothing more: open
-`http://127.0.0.1:8420`. From another machine you also need the one-time setup token printed in the service log:
+The first visit creates the admin account: open `http://127.0.0.1:8420` on the host. The page asks for the
+one-time setup token printed in the service log, also when you open it on the host itself:
 
 ```bash
 journalctl -u stackstead | grep setup_token
@@ -327,7 +327,7 @@ OrbStack and Colima expose their socket to your session. It starts at login and 
 installer detects the socket with `docker context inspect` and writes it to `docker_socket` in the config.
 
 ```bash
-grep setup_token ~/Library/Logs/Stackstead/stackstead.log      # only needed from another machine
+grep setup_token ~/Library/Logs/Stackstead/stackstead.log      # the setup page asks for it
 launchctl kickstart -k gui/$(id -u)/io.github.rcss-labs.stackstead   # restart
 launchctl bootout gui/$(id -u)/io.github.rcss-labs.stackstead        # stop until next login
 ```

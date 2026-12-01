@@ -70,6 +70,17 @@ var setupTokenRe = regexp.MustCompile(`(setup_token=)\S+`)
 
 func redact(log string) string { return setupTokenRe.ReplaceAllString(log, "${1}[redacted]") }
 
+// setupToken reads the one-time setup token from the server's log; first-run
+// setup needs it even from this machine.
+func (s *e2eServer) setupToken(t *testing.T) string {
+	t.Helper()
+	m := regexp.MustCompile(`setup_token=(\S+)`).FindStringSubmatch(s.stderr.String())
+	if m == nil {
+		t.Fatalf("no setup token in the server log:\n%s", redact(s.stderr.String()))
+	}
+	return m[1]
+}
+
 type e2eServer struct {
 	base   string
 	bin    string
@@ -287,7 +298,8 @@ func TestE2ESmoke(t *testing.T) {
 	var newPassword, metricsToken string
 	t.Run("auth and settings", func(t *testing.T) {
 		anon.expect(401, "GET", "/api/me", nil)
-		anon.expect(204, "POST", "/api/setup", map[string]string{"username": "admin", "password": password, "setupToken": ""})
+		anon.expect(403, "POST", "/api/setup", map[string]string{"username": "admin", "password": password, "setupToken": ""})
+		anon.expect(204, "POST", "/api/setup", map[string]string{"username": "admin", "password": password, "setupToken": srv.setupToken(t)})
 		c.expect(204, "POST", "/api/login", map[string]string{"username": "admin", "password": password})
 		c.expect(200, "GET", "/api/me", nil)
 
@@ -1279,7 +1291,7 @@ func TestE2EConnectedServers(t *testing.T) {
 	password := randomSecret(t)
 	signIn := func(srv *e2eServer) *client {
 		c := newClient(t, srv.base)
-		c.expect(204, "POST", "/api/setup", map[string]string{"username": "admin", "password": password, "setupToken": ""})
+		c.expect(204, "POST", "/api/setup", map[string]string{"username": "admin", "password": password, "setupToken": srv.setupToken(t)})
 		c.expect(204, "POST", "/api/login", map[string]string{"username": "admin", "password": password})
 		return c
 	}

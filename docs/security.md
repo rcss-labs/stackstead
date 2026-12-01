@@ -174,14 +174,18 @@ would give a root password to.
 
 ## First-run setup
 
-The first visit creates the admin account. From the machine itself no extra
-step is needed. From anywhere else, including through a proxy, you also need
-the one-time setup token that Stackstead prints in its log
-(`journalctl -u stackstead` under systemd). The same setup works from a shell:
+The first visit creates the admin account. It always needs the one-time setup
+token that Stackstead prints in its log (`journalctl -u stackstead` under
+systemd), also from the machine itself. A request from loopback is not proof of
+a local user: a reverse proxy on the same host connects from loopback too, and
+one left on its defaults (nginx sends the upstream address as `Host` and adds
+no forwarding header) looks exactly like a local browser. With shell access to
+the host you can skip the token: `stackstead admin set-password` creates the
+admin directly. The same setup works from a shell:
 
 ```bash
 curl -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"<12+ chars>","setupToken":"<token or empty on localhost>"}' \
+  -d '{"username":"admin","password":"<12+ chars>","setupToken":"<token>"}' \
   http://127.0.0.1:8420/api/setup
 ```
 

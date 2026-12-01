@@ -212,7 +212,7 @@ func runServer(ctx context.Context, env *Env, args []string, restart *atomic.Boo
 	var setupToken string
 	if !hasAdmin {
 		setupToken = rand.Text()
-		logger.Warn("no admin account yet: open the UI from this machine, or enter this setup token",
+		logger.Warn("no admin account yet: open the UI and enter this setup token",
 			"setup_token", setupToken)
 	}
 

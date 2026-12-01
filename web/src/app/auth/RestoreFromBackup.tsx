@@ -98,7 +98,7 @@ export function RestoreFromBackup({ pollMs = 2000, deadlineMs = 5 * 60_000 }: { 
 
   function explain(err: unknown): string {
     if (err instanceof ApiError && err.status === 403) {
-      return 'A setup token is required unless you open this page from the machine itself. Enter the token shown in the server log.';
+      return 'The setup token is missing or wrong. Enter the token shown in the server log.';
     }
     if (err instanceof ApiError && err.code === 'upload_running') {
       return 'Another upload is already in progress. Wait for it to finish, or reload the page and try again.';
@@ -506,7 +506,7 @@ export function RestoreFromBackup({ pollMs = 2000, deadlineMs = 5 * 60_000 }: { 
           <input {...c} type="password" value={passphrase} autoComplete="new-password" spellCheck={false} onChange={(e) => setPassphrase(e.target.value)} />
         )}
       </Field>
-      <Field label="Setup token (optional)" id="restore-token" hint={SETUP_TOKEN_HINT}>
+      <Field label="Setup token" id="restore-token" hint={SETUP_TOKEN_HINT}>
         {({ readOnly: _, ...c }) => (
           <input
             {...c}

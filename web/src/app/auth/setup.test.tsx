@@ -39,7 +39,7 @@ describe('Setup', () => {
     mountAuth('/setup');
     expect(screen.getByRole('heading', { level: 1, name: 'Set up Stackstead' })).toBeTruthy();
     expect(screen.getByText(/at least 12 characters/i)).toBeTruthy();
-    expect(screen.getByText(/unless you open this page from the machine itself/i)).toBeTruthy();
+    expect(screen.getByText(/Printed in the service log when no admin account exists/i)).toBeTruthy();
     expect(document.title).toContain('Set up');
   });
 
