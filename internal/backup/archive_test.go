@@ -213,7 +213,20 @@ func TestReaderRejectsPathEscape(t *testing.T) {
 		"hardlink below symlink":     {sym("base/stacks/web/d", "."), hard("base/stacks/web/h", "base/stacks/web/d/y")},
 		"cross-stack by indirection": {sym("base/stacks/web/d", "."), sym("base/stacks/web/x", "d/../b/y")},
 		"file replaces symlink":      {sym("base/stacks/web/x", "y"), file("base/stacks/web/x")},
-		"dir replaces symlink":       {sym("base/stacks/web/x", "y"), {Name: "base/stacks/web/x/", Typeflag: tar.TypeDir}},
+		// A hardlink to a symlink is a second name for that symlink: writing below
+		// it leaves the bind directory just as writing below the symlink would.
+		"file below hardlink to symlink": {
+			sym("volumes/a/k/s", "/mnt/otherstack"),
+			hard("volumes/a/k/h", "volumes/a/k/s"),
+			file("volumes/a/k/h/compose.yaml"),
+		},
+		"file below hardlink chain to symlink": {
+			sym("volumes/a/k/s", "/mnt/otherstack"),
+			hard("volumes/a/k/h", "volumes/a/k/s"),
+			hard("volumes/a/k/h2", "volumes/a/k/h"),
+			file("volumes/a/k/h2/compose.yaml"),
+		},
+		"dir replaces symlink": {sym("base/stacks/web/x", "y"), {Name: "base/stacks/web/x/", Typeflag: tar.TypeDir}},
 	}
 	for name, hdrs := range cases {
 		t.Run(name, func(t *testing.T) {

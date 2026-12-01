@@ -301,6 +301,12 @@ func (g *pathGuard) check(hdr *tar.Header) error {
 		if strings.HasPrefix(hdr.Linkname, "/") || hasDotDot(hdr.Linkname) || viaSymlink || !within(extractionRoot(clean), target) {
 			return fmt.Errorf("%w: hardlink %q -> %q", ErrUnsafePath, name, hdr.Linkname)
 		}
+		// link() does not follow a final symlink, so a hardlink to a symlink is
+		// a second name for it. Track it, or entries below the new name would be
+		// written through the symlink.
+		if g.symlinks[target] {
+			g.symlinks[clean] = true
+		}
 	case tar.TypeSymlink:
 		g.symlinks[clean] = true
 		// Volume contents are only ever restored by Docker inside the helper
