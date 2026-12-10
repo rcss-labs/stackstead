@@ -62,7 +62,7 @@ MKRELEASE_EXTRAS = \
 # Release guard (issue #23): the binaries embed the Go standard library, so an older compiler
 # ships its known vulnerabilities whatever go.mod says. GO_RELEASE_MIN is the lowest patched
 # release; `binaries` (and so `release` and `dist`) refuse an older `go`. Raise it with go.mod's `go` line.
-GO_RELEASE_MIN ?= 1.26.11
+GO_RELEASE_MIN ?= 1.26.12
 check-go-version: ## Refuse to build release artifacts with a Go older than GO_RELEASE_MIN
 	@have=$$(go env GOVERSION | sed -e 's/^go//' -e 's/[^0-9.].*//'); \
 	[ -n "$$have" ] || { echo "cannot determine the Go version (go env GOVERSION)"; exit 1; }; \
