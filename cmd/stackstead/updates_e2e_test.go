@@ -254,4 +254,38 @@ func TestE2EImageUpdates(t *testing.T) {
 	if got := imageID(rollbackRef); got != second {
 		t.Errorf("rollback image after prune = %s, want %s", got, second)
 	}
+
+	// A service in web's network namespace has to move to web's new container,
+	// and a policy that would skip the pull must not keep the old image.
+	if err := json.Unmarshal(c.expect(200, "GET", base+"/compose", nil), &compose); err != nil {
+		t.Fatal(err)
+	}
+	content = strings.Replace(compose.Content, "pull_policy: always", "pull_policy: missing", 1) + fmt.Sprintf(`  side:
+    image: %s
+    init: true
+    command: ["sleep", "3600"]
+    network_mode: service:web
+`, e2eBaseImage)
+	c.expect(200, "PUT", base+"/compose", map[string]string{"content": content, "hash": compose.Hash})
+	wait(c.expect(202, "POST", base+"/actions/up", map[string]any{}), "succeeded")
+	service := func(svc, format string) string {
+		t.Helper()
+		ids, err := dockerOutput("ps", "-q", "--no-trunc", "--filter", "label=com.docker.compose.project="+name, "--filter", "label=com.docker.compose.service="+svc)
+		if err != nil || len(strings.Fields(string(ids))) != 1 {
+			t.Fatalf("running containers of %s = %q, %v", svc, ids, err)
+		}
+		out, err := dockerOutput("inspect", "--format", format, strings.TrimSpace(string(ids)))
+		if err != nil {
+			t.Fatalf("inspect %s: %v: %s", svc, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	fourth := publish("1.0", "four", true)
+	update("succeeded")
+	if got := service("web", "{{.Image}}"); got != fourth {
+		t.Errorf("web runs %s, want %s", got, fourth)
+	}
+	if got, want := service("side", "{{.HostConfig.NetworkMode}}"), "container:"+service("web", "{{.Id}}"); got != want {
+		t.Errorf("side uses the network of %s, want %s", got, want)
+	}
 }
