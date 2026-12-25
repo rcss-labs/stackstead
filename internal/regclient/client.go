@@ -6,6 +6,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -129,6 +130,10 @@ type ImageConfig struct {
 // HeadDigest returns the digest ref's tag (or digest) points at.
 func (c *Client) HeadDigest(ctx context.Context, ref Reference) (string, error) {
 	resp, err := c.fetch(ctx, ref, request{method: http.MethodHead, path: manifestPath(ref, ""), accept: manifestAccept})
+	if errors.Is(err, errNoHead) {
+		_, digest, err := c.manifest(ctx, ref, ref.Digest)
+		return digest, err
+	}
 	if err != nil {
 		return "", err
 	}

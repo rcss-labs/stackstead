@@ -894,3 +894,22 @@ func TestBrokenHelperOnlyMattersWhenAnonymousAccessIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadDigestUsesGetWhereHeadIsNotSupported(t *testing.T) {
+	for _, status := range []int{http.StatusMethodNotAllowed, http.StatusNotImplemented} {
+		s := fake(t)
+		s.Auth = regtest.AuthBearer
+		digest, _ := s.PutImage("app", "1", regtest.Image{})
+		s.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != http.MethodHead {
+				return false
+			}
+			w.WriteHeader(status)
+			return true
+		}
+		got, err := regclient.NewClient(regclient.Options{}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+		if err != nil || got != digest {
+			t.Errorf("status %d: HeadDigest = %q, %v; want %q", status, got, err, digest)
+		}
+	}
+}

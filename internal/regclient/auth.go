@@ -30,6 +30,9 @@ type authorization struct {
 
 var challengeParam = regexp.MustCompile(`([a-zA-Z_]+)\s*=\s*(?:"([^"]*)"|([^\s,]*))`)
 
+// errNoHead reports a registry that does not support HEAD.
+var errNoHead = errors.New("HEAD is not supported")
+
 // fetch performs r, answering one authentication challenge from the registry.
 func (c *Client) fetch(ctx context.Context, ref Reference, r request) (*response, error) {
 	key := ref.Registry + "|" + ref.Repository
@@ -61,6 +64,9 @@ func (c *Client) fetch(ctx context.Context, ref Reference, r request) (*response
 	}
 	if cached.loginErr != nil && refused(resp.status) {
 		return nil, cached.loginErr
+	}
+	if r.method == http.MethodHead && (resp.status == http.StatusMethodNotAllowed || resp.status == http.StatusNotImplemented) {
+		return nil, errNoHead
 	}
 	if resp.status < 200 || resp.status >= 300 {
 		return nil, statusError(ref, resp)
