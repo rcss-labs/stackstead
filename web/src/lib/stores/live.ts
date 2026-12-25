@@ -18,6 +18,8 @@ export interface LiveState {
   metricsRetentionSeconds?: number;
   /** This server's Docker architecture (amd64, arm64); absent while unknown. */
   arch?: string;
+  /** Counts `updates` messages (an image check or update run started or ended); screens refetch on each. */
+  updatesTick?: number;
 }
 
 export interface LiveChange {
@@ -117,6 +119,10 @@ export function createLiveStore() {
         if (c && typeof c.project === 'string' && typeof c.seq === 'number') {
           changeStore.set({ project: c.project, seq: c.seq });
         }
+        return;
+      }
+      case 'updates': {
+        if (parse(m.data)) state.update((v) => ({ ...v, updatesTick: (v.updatesTick ?? 0) + 1 }));
         return;
       }
       case 'event': {

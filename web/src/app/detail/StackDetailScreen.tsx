@@ -17,6 +17,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Spinner } from '../components/Spinner';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useStore } from '../hooks/useStore';
+import { useStackImageUpdates } from '../updates/useStackImageUpdates';
 import { ComposeEditor } from './ComposeEditor';
 import { ComposeView } from './ComposeView';
 import { ConfigTab } from './ConfigTab';
@@ -167,6 +168,8 @@ export function StackDetailScreen({ name }: { name: string }) {
     closeAdd();
     action?.();
   }
+
+  const imageUpdates = useStackImageUpdates(name, { guarded, onStarted: () => void ctl.loadOperations() });
 
   // ?edit=1 on a service URL (linked from the overview) opens that service's editor, through the same guard as
   // the Edit button. The parameter is consumed either way, so a reload or Back does not reopen the editor.
@@ -339,6 +342,7 @@ export function StackDetailScreen({ name }: { name: string }) {
             })
           }
         />
+        {!parseError && imageUpdates.bar}
         {(loadError || parseError) && <div className={styles.banners}>
         {loadError && (
           <Banner kind="warning" title="Showing the last loaded state">
@@ -491,6 +495,9 @@ export function StackDetailScreen({ name }: { name: string }) {
                 )
               }
               onStart={() => guarded(() => void ctl.act('up'))}
+              updateActions={imageUpdates.actions(selectedService.name)}
+              updateRow={imageUpdates.row(selectedService.name)}
+              updateNote={imageUpdates.note(selectedService.name)}
               latestCpu={latest.get(selectedService.name)?.cpu}
               cpuHour={cpuHour.get(selectedService.name)}
             >
@@ -578,6 +585,7 @@ export function StackDetailScreen({ name }: { name: string }) {
   return (
     <>
       {body}
+      {imageUpdates.dialogs}
       <ConfirmDialog
         open={removing !== undefined}
         title="Remove service?"

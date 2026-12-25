@@ -49,6 +49,18 @@ describe('live store', () => {
     expect(fake.requests).toHaveLength(2);
   });
 
+  it('ticks updatesTick on each updates message and ignores a broken one', async () => {
+    fake = installFakeStream({ '/api/events': [] });
+    startLive({ fetchStatus });
+    await tick();
+    expect(get(live).updatesTick).toBeUndefined();
+    fake.push('/api/events', 'event: updates\ndata: {"checking":true,"seq":1}\n\n');
+    fake.push('/api/events', 'event: updates\ndata: nonsense\n\n');
+    fake.push('/api/events', 'event: updates\ndata: {"checking":false,"seq":2}\n\n');
+    await tick();
+    expect(get(live).updatesTick).toBe(2);
+  });
+
   it('maps status events to flags and change events to the changes store', async () => {
     fake = installFakeStream({ '/api/events': [] });
     startLive({ fetchStatus });

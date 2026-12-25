@@ -31,6 +31,10 @@ export interface ServicePaneProps {
   editor?: ReactNode;
   /** Starts the stack; the Terminal tab offers it when the container is not running. */
   onStart?: () => void;
+  /** Image update status and controls for the header, the overview's Updates row, and its rollback note. */
+  updateActions?: ReactNode;
+  updateRow?: ReactNode;
+  updateNote?: ReactNode;
   /** Content for the Metrics and Config tabs (a later plan fills it). */
   children?: (tab: ServiceTab) => ReactNode;
 }
@@ -47,7 +51,7 @@ const LOGS_TAB = { id: 'logs' as const, label: 'Logs' };
 
 const DOCKERFILE_TAB = { id: 'dockerfile' as const, label: 'Dockerfile' };
 
-export function ServicePane({ service, tab, onTab, logs, onLogs, latestCpu, cpuHour, onEdit, onCloseEditor, editor, onStart, children }: ServicePaneProps) {
+export function ServicePane({ service, tab, onTab, logs, onLogs, latestCpu, cpuHour, onEdit, onCloseEditor, editor, onStart, updateActions, updateRow, updateNote, children }: ServicePaneProps) {
   const [terminalId, setTerminalId] = useState<string>();
   const state = serviceState(service);
   const hasBuild = serviceHasBuild(service);
@@ -64,6 +68,7 @@ export function ServicePane({ service, tab, onTab, logs, onLogs, latestCpu, cpuH
           {state.text}
         </span>
         <span className={styles.spacer} />
+        {!editor && updateActions}
         <Button variant="secondary" size="sm" aria-label={`Logs for ${service.name}`} onClick={onLogs}>
           Logs
         </Button>
@@ -95,6 +100,7 @@ export function ServicePane({ service, tab, onTab, logs, onLogs, latestCpu, cpuH
           </Banner>
         </div>
       )}
+      {updateNote && <div className={styles.cause}>{updateNote}</div>}
       {editor ? (
         editor
       ) : (
@@ -106,6 +112,7 @@ export function ServicePane({ service, tab, onTab, logs, onLogs, latestCpu, cpuH
                   service={service}
                   latestCpu={latestCpu}
                   cpuHour={cpuHour}
+                  updateRow={updateRow}
                   onTerminal={(id) => {
                     setTerminalId(id);
                     onTab('terminal');

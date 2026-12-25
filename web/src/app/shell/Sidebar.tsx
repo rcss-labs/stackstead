@@ -2,6 +2,7 @@ import { ICONS } from '$lib/shell/icons';
 import { splitServerPath } from '$lib/router';
 import { effectiveTheme, setTheme } from '$lib/stores/appearance';
 import { connectedPeers, peers, selfName } from '$lib/servers/peers';
+import { useImageUpdates } from '../hooks/useImageUpdates';
 import { useStore } from '../hooks/useStore';
 import { localScope, useServer } from '../servers/ServerContext';
 import { PanelLabel } from '../components/PanelLabel';
@@ -43,6 +44,9 @@ export function Sidebar({ username, onLogout, current, stackCount, attention, on
   const composeText = status.compose === 'unknown' ? null : status.compose === 'unavailable' ? 'compose unavailable' : `compose ${status.compose}`;
   const versions = composeText ? `${dockerText} · ${composeText}` : dockerText;
 
+  // Loaded after the shell, so the rail appears without waiting for it.
+  const updateCount = useImageUpdates()?.services.filter((s) => s.status === 'update_available' && s.policy !== 'off').length ?? 0;
+
   const item = (entry: NavEntry) => {
     const overview = entry.label === 'Overview';
     return (
@@ -50,7 +54,8 @@ export function Sidebar({ username, onLogout, current, stackCount, attention, on
         key={entry.href}
         entry={entry}
         current={entry.match(current)}
-        count={overview ? viewedStackCount : undefined}
+        count={overview ? viewedStackCount : entry.icon === 'update' && updateCount > 0 ? updateCount : undefined}
+        available={entry.icon === 'update' && updateCount > 0}
         alert={overview && viewed === null && attention}
       />
     );

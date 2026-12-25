@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { Operation } from '$lib/api/types';
 import { formatDuration } from '$lib/format';
-import { operationDurationMs, operationStateLook } from '$lib/stacks/operation';
+import { operationCommand, operationDurationMs, operationStateLook } from '$lib/stacks/operation';
 import { Led } from '../components/Led';
 import { RelativeTime } from '../components/RelativeTime';
 import styles from './OperationsList.module.css';
@@ -36,7 +36,7 @@ export function OperationsList({ operations, selected, href }: OperationsListPro
           <>
             <Led tone={look.tone} pulse={o.state === 'running'} size={7} label={look.label} />
             <span className={styles.action}>{o.action}</span>
-            <span className={styles.detail}>{o.stack ? `docker compose ${o.action}${o.service ? ` --build ${o.service}` : ''}` : 'host'}</span>
+            <span className={styles.detail}>{o.stack ? operationCommand(o) : 'host'}</span>
             <span className={styles.when}>
               <RelativeTime iso={o.startedAt} />
               <span className={styles.duration}>{ms === undefined ? '' : formatDuration(ms)}</span>

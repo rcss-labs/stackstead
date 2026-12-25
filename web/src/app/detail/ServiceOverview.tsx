@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { ServiceDetail } from '$lib/api/types';
 import { formatPercent } from '$lib/format';
@@ -15,6 +16,8 @@ export interface ServiceOverviewProps {
   cpuHour: (number | null)[] | undefined;
   /** Opens the in-page Terminal tab for a container; without it the link goes to the container page. */
   onTerminal?: (containerId: string) => void;
+  /** A `dt`/`dd` pair about image updates. */
+  updateRow?: ReactNode;
 }
 
 /** "8123:80" as ":8123 → 80"; a bare container port is shown as is. */
@@ -36,7 +39,7 @@ function Chips({ values, tone }: { values: string[]; tone?: 'info' }) {
   );
 }
 
-export function ServiceOverview({ service, latestCpu, cpuHour, onTerminal }: ServiceOverviewProps) {
+export function ServiceOverview({ service, latestCpu, cpuHour, onTerminal, updateRow }: ServiceOverviewProps) {
   const { href } = useServer();
   const { config, library } = service;
   const image = config.image ?? (config.build ? `build: ${config.build.context}` : '');
@@ -68,6 +71,7 @@ export function ServiceOverview({ service, latestCpu, cpuHour, onTerminal }: Ser
           <dd>{text(config.restart ?? '')}</dd>
           <dt>Limits</dt>
           <dd>{text(limits)}</dd>
+          {updateRow}
         </dl>
         {service.readOnly.length > 0 && (
           <p className={styles.note}>Read-only in the form: {service.readOnly.join(', ')}. Change these in the Compose file.</p>

@@ -62,6 +62,8 @@ export interface Harness {
   metricsRes: FakeResponse;
   /** Mutable: what POST /api/operations/op1/cancel answers. */
   cancelRes: FakeResponse;
+  /** Mutable: what GET /api/updates answers. */
+  updatesRes: FakeResponse;
   goTo: (href: string) => void;
   calls: (method: string, path: string) => number;
   liveRequests: () => FakeStream['requests'];
@@ -78,7 +80,9 @@ export function installHarness(): Harness {
   h.metricsRes = { body: { points: [] } };
   h.composeRes = { body: { content: 'services: {}\n', hash: 'c1' } };
   h.cancelRes = { body: operation({ id: 'op1' }) };
+  h.updatesRes = { body: { checking: false, lastRunAt: null, nextRunAt: null, intervalSeconds: 0, services: [] } };
   h.fake = installFakeFetch({
+    'GET /api/updates': () => h.updatesRes,
     'GET /api/stacks/web': async () => {
       if (h.stackGate) await h.stackGate;
       return h.stackRes;

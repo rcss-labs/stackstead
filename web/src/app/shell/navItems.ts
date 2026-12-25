@@ -26,6 +26,7 @@ const BASE: BaseEntry[] = [
   { path: '/images', label: 'Images', icon: 'image', match: under('/images'), group: 'resources' },
   { path: '/networks', label: 'Networks', icon: 'network', match: under('/networks'), group: 'resources' },
   { path: '/storage', label: 'Storage', icon: 'disk', match: under('/storage'), group: 'resources' },
+  { path: '/updates', label: 'Updates', icon: 'update', match: (p) => p === '/updates', group: 'resources' },
   { path: '/backups', label: 'Backups', icon: 'copy', match: (p) => p === '/backups', group: 'resources' },
   { path: '/ports', label: 'Ports', icon: 'server', match: (p) => p === '/ports', group: 'more' },
   { path: '/stacks/new', label: 'New stack', icon: 'plus', match: (p) => p === '/stacks/new', group: 'create' },

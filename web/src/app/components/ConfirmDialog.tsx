@@ -19,6 +19,7 @@ export interface ConfirmDialogProps {
   typedConfirm?: string;
   /** Extra content between the message and the actions (e.g. an option checkbox). */
   children?: ReactNode;
+  width?: 'md' | 'lg';
 }
 
 export function ConfirmDialog({
@@ -33,6 +34,7 @@ export function ConfirmDialog({
   onCancel,
   typedConfirm,
   children,
+  width,
 }: ConfirmDialogProps) {
   const uid = useId();
   const messageId = `${uid}-message`;
@@ -44,7 +46,7 @@ export function ConfirmDialog({
   const typedPending = typedConfirm !== undefined && typed !== typedConfirm;
   const disabledReason = confirmDisabledReason ?? (typedPending ? `Type ${typedConfirm} to confirm` : undefined);
   return (
-    <Dialog open={open} title={title} onClose={onCancel} role="alertdialog" describedBy={messageId}>
+    <Dialog open={open} title={title} onClose={onCancel} role="alertdialog" describedBy={messageId} width={width}>
       <p id={messageId} className={styles.message}>
         {message}
       </p>

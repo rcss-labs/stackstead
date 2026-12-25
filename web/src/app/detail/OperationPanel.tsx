@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Operation } from '$lib/api/types';
 import { formatDuration } from '$lib/format';
-import { createOperationStream, operationDurationMs, operationStateLook, outputTone, type OperationStream } from '$lib/stacks/operation';
+import { createOperationStream, operationCommand, operationDurationMs, operationStateLook, outputTone, type OperationStream } from '$lib/stacks/operation';
 import { Button } from '../components/Button';
 import { CopyButton } from '../components/CopyButton';
 import { useStore } from '../hooks/useStore';
@@ -110,7 +110,7 @@ function OperationOutput({ stream, operationId, onCancel, onFinished, autoscroll
       <header className={styles.header}>
         {op && look ? (
           <>
-            <strong className={styles.cmd}>{op.stack ? `docker compose ${op.action}${op.service ? ` --build ${op.service}` : ''}` : op.action}</strong>
+            <strong className={styles.cmd}>{op.stack ? operationCommand(op) : op.action}</strong>
             <span className={styles.state} data-tone={look.tone}>
               {look.label}
             </span>
