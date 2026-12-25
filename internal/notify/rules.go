@@ -89,16 +89,7 @@ func (i kindInfo) allows(level string) bool {
 
 // RuleFields are the settings of one rule; nil inherits. Durations are whole
 // seconds, as stored and as sent over the API.
-type RuleFields struct {
-	Enabled             *bool    `json:"enabled,omitempty"`
-	GraceSeconds        *int     `json:"graceSeconds,omitempty"`
-	RecoveryHoldSeconds *int     `json:"recoveryHoldSeconds,omitempty"`
-	FlapCount           *int     `json:"flapCount,omitempty"`
-	FlapWindowSeconds   *int     `json:"flapWindowSeconds,omitempty"`
-	RestartThreshold    *int     `json:"restartThreshold,omitempty"`
-	DiskFreePercent     *float64 `json:"diskFreePercent,omitempty"`
-	DiskFreeBytes       *uint64  `json:"diskFreeBytes,omitempty"`
-}
+type RuleFields = apitypes.NotificationRuleFields
 
 // Scope says where a rule applies.
 type Scope struct{ Level, Stack, Service string }

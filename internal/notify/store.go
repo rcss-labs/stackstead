@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcss-labs/stackstead/internal/apitypes"
 	"github.com/rcss-labs/stackstead/internal/secret"
 )
 
@@ -24,10 +25,7 @@ const maxChannels = 20
 var ErrNotFound = errors.New("notification channel not found")
 
 // ChannelConfig is the non-secret part of a channel.
-type ChannelConfig struct {
-	ChatID  string   `json:"chatId,omitempty"`
-	Headers []string `json:"headers,omitempty"` // webhook header names
-}
+type ChannelConfig = apitypes.NotificationChannelConfig
 
 // ChannelSecrets are write-only through the API.
 type ChannelSecrets struct {

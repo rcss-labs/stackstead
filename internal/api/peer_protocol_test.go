@@ -335,6 +335,10 @@ func TestPeerCredentialDenylist(t *testing.T) {
 		{"POST", "/api/setup"}, {"GET", "/api/setup/status"}, {"GET", "/api/servers/x/api/stacks"},
 		{"GET", "/api/fleet/stacks"}, {"GET", "/api//settings/update"}, {"GET", "/api/peers/"},
 		{"GET", "/api/./peers"}, {"GET", "/api/stacks/../settings/update"}, {"GET", "/api/servers"},
+		{"GET", "/api/notifications/channels"}, {"POST", "/api/notifications/test"}, {"GET", "/api/notifications"},
+		{"GET", "/api/stacks/web/notifications"}, {"PUT", "/api/stacks/web/notifications/unhealthy"},
+		{"DELETE", "/api/stacks/web/services/app/notifications/unhealthy"},
+		{"PUT", "/api/stacks/web/services/notifications/notifications/unhealthy"},
 	}
 	for _, c := range denied {
 		body := ""

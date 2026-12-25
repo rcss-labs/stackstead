@@ -256,7 +256,7 @@ func TestTelegramChats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []TelegramChat{{7, "private", "Ann"}, {-100, "channel", "Alerts"}, {8, "private", "@bob"}}
+	want := []TelegramChat{{ID: 7, Type: "private", Title: "Ann"}, {ID: -100, Type: "channel", Title: "Alerts"}, {ID: 8, Type: "private", Title: "@bob"}}
 	if len(chats) != 3 || chats[0] != want[0] || chats[1] != want[1] || chats[2] != want[2] {
 		t.Errorf("chats = %+v", chats)
 	}

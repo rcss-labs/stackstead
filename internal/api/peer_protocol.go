@@ -25,6 +25,7 @@ const (
 // not settings, credentials, pairing management or onward proxying.
 var peerDeniedPrefixes = []string{
 	"/api/peers", "/api/settings", "/api/password", "/api/logout", "/api/servers", "/api/fleet",
+	"/api/notifications",
 }
 
 // isPeerDenied reports whether a peer credential is refused on path. It
@@ -34,12 +35,25 @@ func isPeerDenied(p string) bool {
 	if strings.HasPrefix(c, "/api/setup") {
 		return true
 	}
+	if isStackNotificationPath(c) {
+		return true
+	}
 	for _, prefix := range peerDeniedPrefixes {
 		if c == prefix || strings.HasPrefix(c, prefix+"/") {
 			return true
 		}
 	}
 	return false
+}
+
+// isStackNotificationPath matches the notification rule routes under a stack:
+// they belong to this server's operator, like the other notification routes.
+func isStackNotificationPath(c string) bool {
+	p := strings.Split(c, "/") // "", "api", "stacks", name, ...
+	if len(p) < 5 || p[1] != "api" || p[2] != "stacks" {
+		return false
+	}
+	return p[4] == "notifications" || (len(p) > 6 && p[4] == "services" && p[6] == "notifications")
 }
 
 func writeCodedError(w http.ResponseWriter, status int, msg, code string) {

@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/rcss-labs/stackstead/internal/apitypes"
 )
 
 // maxUpdatesBytes is the cap for getUpdates, whose reply lists whole messages.
@@ -86,11 +88,7 @@ func (s telegramSender) Send(ctx context.Context, ev Event) error {
 }
 
 // TelegramChat is a chat the bot has seen recently.
-type TelegramChat struct {
-	ID    int64  `json:"id"`
-	Type  string `json:"type"`
-	Title string `json:"title"`
-}
+type TelegramChat = apitypes.TelegramChat
 
 // chats lists the distinct chats in the bot's pending updates. No offset is
 // sent, so nothing is confirmed and the bot's own use is not disturbed.
@@ -137,7 +135,7 @@ func (f senderFactory) chats(ctx context.Context, token string) ([]TelegramChat,
 			if title == "" {
 				title = c.FirstName
 			}
-			out = append(out, TelegramChat{c.ID, c.Type, title})
+			out = append(out, TelegramChat{ID: c.ID, Type: c.Type, Title: title})
 		}
 	}
 	return out, nil
