@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcss-labs/stackstead/internal/alerts"
 	"github.com/rcss-labs/stackstead/internal/api"
 	"github.com/rcss-labs/stackstead/internal/apitypes"
 	"github.com/rcss-labs/stackstead/internal/peers"
@@ -470,5 +471,23 @@ func TestUpdateRenamesPeer(t *testing.T) {
 	}
 	if rec := env.do(t, "POST", "/api/peer/update", `{"name":"  ","url":""}`, peerReq("ssp_good", "")...); rec.Code != 400 {
 		t.Errorf("blank name = %d, want 400", rec.Code)
+	}
+}
+
+// A connected server is refused the notification routes; the alert that names
+// a failing channel and quotes its delivery error must not reach it either.
+func TestPeersDoNotSeeFailingNotificationChannels(t *testing.T) {
+	env := newPeerEnv(t)
+	env.addPeer(t, "peer-a", "a", "ssp_good", peers.StateActive)
+	handler := newEnvWith(t, "", func(o *api.Options) {
+		o.Peers = env.svc
+		o.Alerts = fakeAlerts{list: []alerts.Alert{
+			{Kind: alerts.KindNotifyFailing, Severity: alerts.SeverityWarning, Message: `Webhook "ops" failing: dial tcp 10.0.0.7:443`},
+			{Kind: alerts.KindUnhealthy, Severity: alerts.SeverityDanger, Stack: "web", Message: "web/app is unhealthy"},
+		}}
+	})
+	rec := handler.do(t, "GET", "/api/alerts", "", peerReq("ssp_good", "")...)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "ops") || !strings.Contains(rec.Body.String(), "unhealthy") {
+		t.Errorf("alerts for a peer = %d %s", rec.Code, rec.Body)
 	}
 }

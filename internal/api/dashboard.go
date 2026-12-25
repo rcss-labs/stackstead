@@ -168,7 +168,13 @@ func (s *server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]apitypes.Alert, 0, len(list)) // [] rather than null when empty
+	// Notification settings are not for connected servers, and this alert
+	// names a channel and quotes its delivery error.
+	peer := s.usesPeerCredential(r)
 	for _, a := range list {
+		if peer && a.Kind == alerts.KindNotifyFailing {
+			continue
+		}
 		out = append(out, apitypes.Alert{Kind: a.Kind, Severity: a.Severity, Stack: a.Stack,
 			Service: a.Service, Container: a.Container, Message: a.Message, Since: a.Since.UTC(),
 			ExitCode: a.ExitCode, MemLimit: a.MemLimit})
