@@ -71,6 +71,7 @@ export function useRecalculate(dockerDown: boolean, refresh: () => void): Recalc
       setRecalculating(false);
       updateCooldown();
     }
+  // oxlint-disable-next-line react/exhaustive-deps -- api is a stable client
   }, [reason, updateCooldown]);
 
   return { reason, recalculating, error, recalculate };

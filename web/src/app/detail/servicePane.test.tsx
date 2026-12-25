@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServiceDetail } from '$lib/api/types';
-import { changes, startLive } from '$lib/stores/live';
-import { get } from '$lib/store';
+import { startLive } from '$lib/stores/live';
 import { appService, installHarness, mountDetail, removeHarness, stackDetail, type Harness } from './detailTestKit';
 import { ServicePane, type PaneTab } from './ServicePane';
 
