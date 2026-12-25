@@ -242,3 +242,12 @@ func TestEmptyCredHelperTurnsTheDefaultStoreOff(t *testing.T) {
 		t.Errorf("Get = user %q, %v, %v; want the auths entry", creds.Username, ok, err)
 	}
 }
+
+func TestHubLoginOnlyUnderDockersKey(t *testing.T) {
+	for _, key := range []string{"docker.io", "index.docker.io", "https://registry-1.docker.io", "https://index.docker.io/v1/access-token"} {
+		store := regclient.NewDockerConfigStore(configDir(t, `{"auths": {"`+key+`": {"auth": "`+auth("stale", "fake-password")+`"}}}`), nil)
+		if creds, ok, err := store.Get(ctx, "docker.io"); err != nil || ok {
+			t.Errorf("key %q: user %q, %v, %v; docker does not use it for Docker Hub", key, creds.Username, ok, err)
+		}
+	}
+}
