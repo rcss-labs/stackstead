@@ -69,17 +69,13 @@ type redirectKey struct{}
 type redirectRule struct {
 	follow    bool
 	allowHTTP bool
-	anyCert   bool // the registry is insecure: do not verify certificates
+	transport http.RoundTripper // set by roundTrip
 }
 
-// tlsTransport skips certificate verification for requests made on behalf of
-// an insecure registry, as the daemon does. The alternative would be to send
-// the same credentials over plain HTTP.
-type tlsTransport struct {
-	verified, unverified http.RoundTripper
-}
-
-func newTLSTransport(base http.RoundTripper) http.RoundTripper {
+// newUnverifiedTransport skips certificate verification, as the daemon does for
+// insecure registries. The alternative would be to send the same credentials
+// over plain HTTP.
+func newUnverifiedTransport(base http.RoundTripper) http.RoundTripper {
 	transport, ok := base.(*http.Transport)
 	if !ok {
 		return base
@@ -89,14 +85,19 @@ func newTLSTransport(base http.RoundTripper) http.RoundTripper {
 		unverified.TLSClientConfig = &tls.Config{}
 	}
 	unverified.TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // only used for registries the daemon treats as insecure
-	return tlsTransport{verified: transport, unverified: unverified}
+	return unverified
 }
 
-func (t tlsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if rule, _ := req.Context().Value(redirectKey{}).(redirectRule); rule.anyCert {
-		return t.unverified.RoundTrip(req)
+// ruleTransport sends each request, redirects included, through the transport
+// of the registry it is made for.
+type ruleTransport struct{}
+
+func (ruleTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	rule, _ := req.Context().Value(redirectKey{}).(redirectRule)
+	if rule.transport == nil {
+		return nil, errors.New("no transport for this request")
 	}
-	return t.verified.RoundTrip(req)
+	return rule.transport.RoundTrip(req)
 }
 
 var errorCodePattern = regexp.MustCompile(`^[A-Z_]{1,40}$`)
@@ -241,6 +242,10 @@ func (c *Client) backoff(header string) time.Duration {
 // slot until the body is read. Errors name hosts only: URLs may carry signed
 // query strings.
 func (c *Client) roundTrip(ctx context.Context, ref Reference, rule redirectRule, limit int64, build func(context.Context) (*http.Request, error)) (*response, error) {
+	// Callers can fill in a Reference themselves; the name becomes a file path.
+	if !domainPattern.MatchString(ref.Registry) {
+		return nil, protocolError("invalid registry name %q", ref.Registry)
+	}
 	release, err := c.acquire(ctx, ref.Registry)
 	if err != nil {
 		return nil, fmt.Errorf("regclient: %w", err)
@@ -249,7 +254,9 @@ func (c *Client) roundTrip(ctx context.Context, ref Reference, rule redirectRule
 	if err := c.limited(ref.Registry); err != nil {
 		return nil, err
 	}
-	rule.anyCert = c.insecure(ref.Registry)
+	if rule.transport, err = c.transportFor(ref.Registry); err != nil {
+		return nil, err
+	}
 	requestCtx, cancel := context.WithTimeout(withRedirects(ctx, rule), requestTimeout)
 	defer cancel()
 	req, err := build(requestCtx)

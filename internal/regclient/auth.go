@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -23,9 +24,14 @@ const (
 type authorization struct {
 	header  string
 	expires time.Time
+	// loginErr is why this is anonymous although a login may exist.
+	loginErr error
 }
 
 var challengeParam = regexp.MustCompile(`([a-zA-Z_]+)\s*=\s*(?:"([^"]*)"|([^\s,]*))`)
+
+// errNoHead reports a registry that does not support HEAD.
+var errNoHead = errors.New("HEAD is not supported")
 
 // fetch performs r, answering one authentication challenge from the registry.
 func (c *Client) fetch(ctx context.Context, ref Reference, r request) (*response, error) {
@@ -49,11 +55,18 @@ func (c *Client) fetch(ctx context.Context, ref Reference, r request) (*response
 		if resp, err = c.send(ctx, ref, r, granted.header); err != nil {
 			return nil, err
 		}
+		cached = granted
 		if resp.status >= 200 && resp.status < 300 {
 			c.mu.Lock()
 			c.auth[key] = granted
 			c.mu.Unlock()
 		}
+	}
+	if cached.loginErr != nil && refused(resp.status) {
+		return nil, cached.loginErr
+	}
+	if r.method == http.MethodHead && (resp.status == http.StatusMethodNotAllowed || resp.status == http.StatusNotImplemented) {
+		return nil, errNoHead
 	}
 	if resp.status < 200 || resp.status >= 300 {
 		return nil, statusError(ref, resp)
@@ -73,6 +86,10 @@ func (c *Client) credentials(ctx context.Context, ref Reference) (Credentials, b
 		return Credentials{}, false, authError(ref, err.Error())
 	}
 	return creds, ok, nil
+}
+
+func refused(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
 func basic(creds Credentials) string {
@@ -110,7 +127,7 @@ func (c *Client) authorize(ctx context.Context, ref Reference, challenged *respo
 		if !ok || creds.Password == "" {
 			return authorization{}, authError(ref, "a login is required")
 		}
-		return authorization{basic(creds), c.opts.Now().Add(defaultTokenLife)}, nil
+		return authorization{header: basic(creds), expires: c.opts.Now().Add(defaultTokenLife)}, nil
 	case strings.EqualFold(scheme, "bearer"):
 		return c.token(ctx, ref, params)
 	default:
@@ -126,9 +143,10 @@ func (c *Client) token(ctx context.Context, ref Reference, params map[string]str
 		(realm.Scheme != "https" && (realm.Scheme != "http" || !c.insecure(ref.Registry))) {
 		return none, authError(ref, "the token address is not an HTTPS URL")
 	}
-	creds, ok, err := c.credentials(ctx, ref)
-	if err != nil {
-		return none, err
+	// As with docker pull, a broken login does not stop anonymous access.
+	creds, ok, loginErr := c.credentials(ctx, ref)
+	if ctx.Err() != nil {
+		return none, fmt.Errorf("regclient: %w", ctx.Err())
 	}
 	scope := params["scope"]
 	if scope == "" {
@@ -173,6 +191,9 @@ func (c *Client) token(ctx context.Context, ref Reference, params map[string]str
 	if resp.status >= 500 {
 		return none, protocolError("the token server of %s answered with status %d", ref.Registry, resp.status)
 	}
+	if loginErr != nil && refused(resp.status) {
+		return none, loginErr
+	}
 	if resp.status != http.StatusOK {
 		return none, authError(ref, "the token request was refused")
 	}
@@ -195,5 +216,5 @@ func (c *Client) token(ctx context.Context, ref Reference, params map[string]str
 	if reply.ExpiresIn > 0 {
 		life = time.Duration(min(reply.ExpiresIn, int64(maxTokenLife/time.Second))) * time.Second
 	}
-	return authorization{"Bearer " + token, c.opts.Now().Add(life - expiryMargin)}, nil
+	return authorization{header: "Bearer " + token, expires: c.opts.Now().Add(life - expiryMargin), loginErr: loginErr}, nil
 }

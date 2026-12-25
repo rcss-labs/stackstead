@@ -862,3 +862,68 @@ func TestAuthorizationDroppedOnRedirectToPlainHTTP(t *testing.T) {
 		t.Errorf("plain HTTP requests = %+v, want one without Authorization", reqs)
 	}
 }
+
+func TestBrokenHelperOnlyMattersWhenAnonymousAccessIsRefused(t *testing.T) {
+	broken := staticStore{err: errors.New("helper exploded")}
+	head := func(s *regtest.Server) error {
+		_, err := regclient.NewClient(regclient.Options{Credentials: broken}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+		return err
+	}
+	public := fake(t)
+	public.Auth = regtest.AuthBearer
+	public.PutImage("app", "1", regtest.Image{})
+	if err := head(public); err != nil {
+		t.Errorf("public image: %v", err)
+	}
+
+	noToken := fake(t)
+	noToken.Auth, noToken.Username = regtest.AuthBearer, "bob"
+	// Like Docker Hub, which hands out a token that then opens nothing.
+	uselessToken := fake(t)
+	uselessToken.Auth = regtest.AuthBearer
+	uselessToken.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") == "" {
+			return false
+		}
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	}
+	for name, s := range map[string]*regtest.Server{"token refused": noToken, "token useless": uselessToken} {
+		if e := wantKind(t, head(s), regclient.KindAuth); !strings.Contains(e.Msg, "helper exploded") {
+			t.Errorf("%s: Msg = %q, want the helper's reason", name, e.Msg)
+		}
+	}
+}
+
+func TestHeadDigestUsesGetWhereHeadIsNotSupported(t *testing.T) {
+	for _, status := range []int{http.StatusMethodNotAllowed, http.StatusNotImplemented} {
+		s := fake(t)
+		s.Auth = regtest.AuthBearer
+		digest, _ := s.PutImage("app", "1", regtest.Image{})
+		s.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != http.MethodHead {
+				return false
+			}
+			w.WriteHeader(status)
+			return true
+		}
+		got, err := regclient.NewClient(regclient.Options{}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+		if err != nil || got != digest {
+			t.Errorf("status %d: HeadDigest = %q, %v; want %q", status, got, err, digest)
+		}
+	}
+}
+
+func TestTagListLinkToAnotherSchemeRefused(t *testing.T) {
+	w := newInsecureWorld(t) // plain HTTP would be allowed to it
+	w.secure.Intercept = func(rw http.ResponseWriter, _ *http.Request) bool {
+		rw.Header().Set("Link", `<http://registry.test/v2/app/tags/list?last=1>; rel="next"`)
+		_, _ = rw.Write([]byte(`{"tags":["1"]}`))
+		return true
+	}
+	_, _, err := w.client.Tags(ctx, ref(t, "registry.test/app:1"))
+	wantKind(t, err, regclient.KindProtocol)
+	if got := count(w.secure, "GET", "/tags/list"); got != 1 {
+		t.Errorf("%d tag list requests, want 1", got)
+	}
+}

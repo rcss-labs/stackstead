@@ -6,9 +6,11 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,12 @@ type Options struct {
 	// Loopback is always allowed.
 	// It may be called concurrently.
 	Insecure func(registry string) bool
+	// CertsDir holds Docker's per-registry certificate directories; see
+	// DockerCertsDir. The *.crt files in <CertsDir>/<Reference.Registry> are
+	// trusted for that registry in addition to the system roots. Client
+	// certificates (*.cert, *.key) are not supported and are ignored. It
+	// defaults to the location of a system-wide daemon.
+	CertsDir string
 	// UserAgent defaults to "stackstead/<version>".
 	UserAgent string
 	// Transport defaults to a clone of http.DefaultTransport.
@@ -55,11 +63,13 @@ type Options struct {
 // Client reads from registries. It is safe for concurrent use, limits requests
 // in flight, and remembers tokens and rate limits between calls.
 type Client struct {
-	opts  Options
-	http  *http.Client
-	slots chan struct{}
+	opts       Options
+	unverified http.RoundTripper // for insecure registries
+	http       *http.Client
+	slots      chan struct{}
 
 	mu        sync.Mutex
+	private   map[string]*privateTransport // by registry
 	hostSlots map[string]chan struct{}
 	schemes   map[string]knownScheme // by host
 	auth      map[string]authorization
@@ -75,19 +85,24 @@ func NewClient(opts Options) *Client {
 	if opts.Transport == nil {
 		opts.Transport = http.DefaultTransport.(*http.Transport).Clone()
 	}
+	if opts.CertsDir == "" {
+		opts.CertsDir = DockerCertsDir(runtime.GOOS, "")
+	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
 	c := &Client{
-		opts:      opts,
-		slots:     make(chan struct{}, maxInFlight),
-		hostSlots: map[string]chan struct{}{},
-		schemes:   map[string]knownScheme{},
-		auth:      map[string]authorization{},
-		blocked:   map[string]time.Time{},
-		remaining: map[string]int{},
+		opts:       opts,
+		unverified: newUnverifiedTransport(opts.Transport),
+		private:    map[string]*privateTransport{},
+		slots:      make(chan struct{}, maxInFlight),
+		hostSlots:  map[string]chan struct{}{},
+		schemes:    map[string]knownScheme{},
+		auth:       map[string]authorization{},
+		blocked:    map[string]time.Time{},
+		remaining:  map[string]int{},
 	}
-	c.http = &http.Client{Transport: newTLSTransport(opts.Transport), CheckRedirect: c.checkRedirect}
+	c.http = &http.Client{Transport: ruleTransport{}, CheckRedirect: c.checkRedirect}
 	return c
 }
 
@@ -115,6 +130,10 @@ type ImageConfig struct {
 // HeadDigest returns the digest ref's tag (or digest) points at.
 func (c *Client) HeadDigest(ctx context.Context, ref Reference) (string, error) {
 	resp, err := c.fetch(ctx, ref, request{method: http.MethodHead, path: manifestPath(ref, ""), accept: manifestAccept})
+	if errors.Is(err, errNoHead) {
+		_, digest, err := c.manifest(ctx, ref, ref.Digest)
+		return digest, err
+	}
 	if err != nil {
 		return "", err
 	}
