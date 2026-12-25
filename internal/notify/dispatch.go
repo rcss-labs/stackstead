@@ -11,6 +11,7 @@ import (
 const (
 	queueCap       = 64
 	attemptTimeout = 10 * time.Second
+	recordTimeout  = 5 * time.Second
 	maxRetryWait   = 15 * time.Minute
 )
 
@@ -120,11 +121,19 @@ func (d *dispatcher) deliver(ctx context.Context, channel int64, j *job) {
 		attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
 		err := d.send(attemptCtx, channel, j.ev)
 		cancel()
+		if err == nil {
+			// Accepted, so it must be recorded even while shutting down, or
+			// the next start would send it again.
+			doneCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+			d.done(doneCtx, channel, j, nil)
+			cancel()
+			return
+		}
 		if ctx.Err() != nil || errors.Is(err, ErrNotFound) {
 			return // shutting down, or the channel is gone
 		}
 		var de *DeliveryError
-		if err == nil || (errors.As(err, &de) && de.Permanent) || attempt >= len(retryDelays) {
+		if (errors.As(err, &de) && de.Permanent) || attempt >= len(retryDelays) {
 			d.done(ctx, channel, j, err)
 			return
 		}

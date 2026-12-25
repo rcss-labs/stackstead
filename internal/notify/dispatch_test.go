@@ -207,3 +207,26 @@ func TestStatusAndThresholds(t *testing.T) {
 		t.Fatalf("status = %+v", st)
 	}
 }
+
+type sendFunc func(context.Context, Event) error
+
+func (f sendFunc) Send(ctx context.Context, ev Event) error { return f(ctx, ev) }
+
+// A message accepted at the moment of shutdown was heard: recording it must
+// survive the cancelled context, or the next start sends it again.
+func TestDeliveryAcceptedDuringShutdownIsNotRepeated(t *testing.T) {
+	r := newRigAt(t, newTestStore(t))
+	r.addChannel("phone", "info")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.s.start(ctx)
+	r.s.newSender = func(Channel) Sender {
+		return sendFunc(func(context.Context, Event) error { cancel(); return nil })
+	}
+	r.alerts.set(alert("disk_low", "", ""))
+	r.s.cycle(context.Background())
+	r.s.disp.wg.Wait()
+	if open, err := r.store.Unnotified(context.Background()); err != nil || len(open) != 0 {
+		t.Fatalf("unannounced after an accepted delivery: %v %v", open, err)
+	}
+}
