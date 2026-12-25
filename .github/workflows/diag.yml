@@ -14,32 +14,44 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 8
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2]
+        ref: [diag/stale-container-state, fix/stale-container-state]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: docker version && docker compose version
       - run: go test -tags e2e -c -o /tmp/e2e.test ./cmd/stackstead/
-      - name: Loop under CPU load, which stretches the time between create and start
+      - name: Make only the stack's container start slowly
+        run: |
+          sudo tee /usr/local/bin/slow-runc >/dev/null <<'EOF'
+          #!/bin/bash
+          # Delays the container that mounts /x.conf (the test's stack), not the helpers.
+          prev=; bundle=; create=
+          for a in "$@"; do
+            [ "$prev" = --bundle ] && bundle=$a
+            [ "$a" = create ] && create=1
+            prev=$a
+          done
+          if [ -n "$create" ] && grep -q '/x.conf' "$bundle/config.json" 2>/dev/null; then sleep 0.25; fi
+          exec runc "$@"
+          EOF
+          sudo chmod +x /usr/local/bin/slow-runc
+          [ -s /etc/docker/daemon.json ] || echo '{}' | sudo tee /etc/docker/daemon.json >/dev/null
+          jq '. + {runtimes: {slow: {path: "/usr/local/bin/slow-runc"}}, "default-runtime": "slow"}' /etc/docker/daemon.json > /tmp/daemon.json
+          sudo cp /tmp/daemon.json /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{.DefaultRuntime}}'
+          docker pull -q nginx:alpine
+      - name: Loop
         run: |
           fail=0
           cd cmd/stackstead
-          docker pull -q nginx:alpine
-          load=$(( (${{ matrix.shard }} - 1) % 4 * $(nproc) ))
-          for i in $(seq $load); do yes >/dev/null & done
-          for i in $(seq 25); do
-            if [ $((i % 5)) = 1 ]; then
-              sudo systemctl reset-failed docker.service docker.socket || true
-              sudo systemctl restart docker
-            fi
-            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+          for i in $(seq 12); do
             /tmp/e2e.test -test.count=1 -test.timeout 400s -test.run '^TestE2EBackupRestore$' -test.v || fail=1
           done
-          kill $(jobs -p) || true
           exit $fail
