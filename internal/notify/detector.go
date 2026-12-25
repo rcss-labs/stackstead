@@ -259,8 +259,21 @@ func (s *Service) loadIncidentsLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// The clock may have been ahead when these were stored. A time in the
+	// future would keep the incident waiting until then.
+	now := s.deps.Now()
+	past := func(t *time.Time) {
+		if t.After(now) {
+			*t = now
+		}
+	}
 	s.incidents = map[string]Incident{}
 	for _, i := range list {
+		past(&i.FirstSeen)
+		past(&i.ChangedAt)
+		for n := range i.FlapChanges {
+			past(&i.FlapChanges[n])
+		}
 		s.incidents[i.Key] = i
 	}
 	return nil

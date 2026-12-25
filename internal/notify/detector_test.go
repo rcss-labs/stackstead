@@ -324,3 +324,17 @@ func TestUpAfterStopCanAlertAgain(t *testing.T) {
 	want(t, r.tick(time.Minute))
 	want(t, r.tick(2*time.Minute), "1 open unhealthy media/app")
 }
+
+// The clock was ahead when the incident was stored and has since been
+// corrected: the recovery must not wait until that future moment.
+func TestStoredTimesInTheFutureDoNotFreezeAnIncident(t *testing.T) {
+	old := openRig(t)
+	old.alerts.set()
+	want(t, old.tick(time.Minute)) // clearing
+	old.s.disp.stopAll()
+	r := newRigAt(t, old.store)
+	r.clock.now = old.clock.Now().Add(-365 * 24 * time.Hour)
+	r.start()
+	want(t, r.tick(0))
+	want(t, r.tick(2*time.Minute), "1 recovered unhealthy media/app")
+}
