@@ -15,6 +15,9 @@ const (
 	// startWait bounds the wait for containers to appear and settle before a
 	// healthcheck is known.
 	startWait = 30 * time.Second
+	// settleTime is how long a service without a healthcheck must keep running:
+	// a broken image usually starts and then crashes within seconds.
+	settleTime = 10 * time.Second
 )
 
 // GateResult is the verdict of the health gate.
@@ -42,7 +45,7 @@ func gateTimeout(h *engine.HealthConfig) time.Duration {
 }
 
 // waitHealthy waits until every container of the service runs imageID and is
-// healthy, or only running when it has no healthcheck. replicas is how many
+// healthy, or keeps running for settleTime when it has no healthcheck. replicas is how many
 // containers must be there.
 func (s *Service) waitHealthy(ctx context.Context, project, service, imageID string, replicas int, out func(string)) GateResult {
 	replicas = max(replicas, 1)
@@ -56,6 +59,7 @@ func (s *Service) waitHealthy(ctx context.Context, project, service, imageID str
 	timeout := startWait
 	lastProgress := start
 	restarts := map[string]int{}
+	var settling time.Time // since when everything runs without a healthcheck
 	res := GateResult{}
 	done := func(ok bool, reason string) GateResult {
 		res.OK, res.Reason, res.Waited = ok, reason, s.cfg.Now().Sub(start)
@@ -104,18 +108,27 @@ func (s *Service) waitHealthy(ctx context.Context, project, service, imageID str
 				}
 			}
 			if running && healthy {
-				if !res.HasHealthcheck {
-					// Without a healthcheck a restart already counted means a crash loop.
-					for _, n := range restarts {
-						if n > 0 {
-							return done(false, "container is restarting")
-						}
-					}
-					out("no healthcheck: only checked that the container is running")
-				} else {
+				if res.HasHealthcheck {
 					out("healthy")
+					return done(true, "")
 				}
-				return done(true, "")
+				// Without a healthcheck a restart already counted means a crash loop.
+				for _, n := range restarts {
+					if n > 0 {
+						return done(false, "container is restarting")
+					}
+				}
+				now := s.cfg.Now()
+				if settling.IsZero() {
+					settling, status = now, "running"
+					timeout = max(timeout, now.Sub(start)+settleTime)
+				}
+				if now.Sub(settling) >= settleTime {
+					out(fmt.Sprintf("no healthcheck: only checked that the container kept running for %s", settleTime))
+					return done(true, "")
+				}
+			} else {
+				settling = time.Time{}
 			}
 		}
 		now := s.cfg.Now()

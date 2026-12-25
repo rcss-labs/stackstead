@@ -104,7 +104,7 @@ export function UpdateDialog({ stack, targets, items, updates, onClose }: Update
                 {tag ? `${item?.image ?? ''} → ${tag}` : `${shortDigest(item?.current?.digest) || '—'} → ${shortDigest(item?.available?.digest) || '—'}`}
               </span>
               {item?.hasHealthcheck === false ? (
-                <span className={styles.warning}>No healthcheck: only checks that the container starts</span>
+                <span className={styles.warning}>No healthcheck: only checks that the container keeps running for 10 seconds</span>
               ) : (
                 <span className={styles.muted}>
                   {!item?.hasHealthcheck

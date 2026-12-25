@@ -707,8 +707,8 @@ number of replicas. The pull happens whatever the service's `pull_policy` is.
 Running services that use its network, IPC or PID namespace
 (`network_mode: service:…`) are recreated with it, on the image they run. **Health gate:** with a healthcheck every replica must
 report `healthy`; `unhealthy`, exit, restart or `healthTimeoutSeconds` fail it.
-**Without a healthcheck there is no real gate:** running containers count as
-success, so a service that exits on purpose (a one-off job) is reported failed.
+**Without a healthcheck there is no real gate:** containers that keep running
+for 10 seconds without a restart count as success, so a service that exits on purpose (a one-off job) is reported failed.
 
 With `autoRollback` (default true) a failure recreates every service updated in
 that run from its previous image, newest first, without contacting a registry

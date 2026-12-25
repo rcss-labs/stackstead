@@ -28,7 +28,7 @@ describe('update dialog', () => {
     const list = dialog().getByRole('list', { name: 'Services in update order' });
     await waitFor(() => expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('strong')!.textContent)).toEqual(['db', 'jellyfin']));
     const [db, jellyfin] = within(list).getAllByRole('listitem');
-    expect(db!.textContent).toContain('No healthcheck: only checks that the container starts');
+    expect(db!.textContent).toContain('No healthcheck: only checks that the container keeps running for 10 seconds');
     expect(jellyfin!.textContent).toContain('Waits for healthcheck');
     expect((dialog().getByRole('checkbox', { name: 'Auto-rollback' }) as HTMLInputElement).checked).toBe(true);
     await user.click(dialog().getByRole('button', { name: 'Update' }));

@@ -28,7 +28,8 @@ import (
 func id(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
 
 // fakeImage is one build; health decides how its containers behave:
-// "healthy", "unhealthy", "starting", "none" (no healthcheck) or "exits".
+// "healthy", "unhealthy", "starting", "none" (no healthcheck), "exits" (code 1),
+// "finishes" (code 0) or "loops" (running at first, then restarted by Docker).
 type fakeImage struct {
 	name, repo, health string
 	created            time.Time
@@ -61,6 +62,7 @@ type world struct {
 	version  string
 	down     bool // docker unreachable
 	restarts int
+	looks    map[string]int // inspections by container
 
 	registryErr map[string]error // by reference
 	pullErr     map[string]error // by service
@@ -70,7 +72,7 @@ type world struct {
 }
 
 func newWorld(t *testing.T) *world {
-	return &world{t: t, images: map[string]fakeImage{}, local: map[string]bool{}, tags: map[string]string{},
+	return &world{t: t, looks: map[string]int{}, images: map[string]fakeImage{}, local: map[string]bool{}, tags: map[string]string{},
 		remote: map[string]string{}, remoteTags: map[string][]string{}, version: "2.40.1",
 		registryErr: map[string]error{}, pullErr: map[string]error{}, upErr: map[string]error{}}
 }
@@ -223,6 +225,11 @@ func (w *world) InspectContainer(ctx context.Context, cid string) (engine.Contai
 		w.restarts++
 		out.RestartCount = w.restarts
 		out.Health, out.Healthcheck = "starting", &engine.HealthConfig{Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 2}
+	case "loops":
+		w.looks[cid]++
+		out.RestartCount = w.looks[cid] - 1
+	case "finishes":
+		out.State, out.Status, out.Running = "exited", "exited", false
 	case "exits":
 		out.State, out.Status, out.Running, out.ExitCode = "exited", "exited", false, 1
 	}

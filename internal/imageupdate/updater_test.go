@@ -909,3 +909,18 @@ func TestServicesSharingANamespaceAreRecreatedToo(t *testing.T) {
 		expect(t, "idle", e.running("s", "idle"), nil)
 	}
 }
+
+// Most images have no healthcheck, and a broken one usually crashes within
+// seconds of a start that looked fine.
+func TestCrashLoopWithoutAHealthcheckIsRolledBack(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  web:\n    image: web:1\n")
+	e.deployed("web:1", "s", "web", "old", "none")
+	e.publish("web:1", "new", "loops")
+	e.check(t)
+	op, out := e.update(t, auto("s", "web"))
+	if op.State != stacks.OpFailed || !strings.Contains(op.Error, "restarting") {
+		t.Fatalf("op = %+v\n%s", op, out)
+	}
+	expect(t, "web", e.running("s", "web"), []string{"old"})
+}
