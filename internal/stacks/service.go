@@ -148,6 +148,9 @@ type Service struct {
 	beforeComposeSave func()
 	locks             sync.Map // stack name -> *sync.Mutex, serializes saves of one stack
 	projectMu         sync.Mutex
+
+	removeMu sync.Mutex // guards onRemove
+	onRemove []func(ctx context.Context, stack string) error
 }
 
 func NewService(d Deps) *Service {
@@ -759,6 +762,7 @@ func (s *Service) Remove(ctx context.Context, stack string, withVolumes bool) (O
 		if err := s.reg.Remove(ctx, stack); err != nil && !errors.Is(err, ErrStackNotFound) {
 			return err
 		}
+		s.runRemoveHooks(ctx, stack)
 		return nil
 	})
 }

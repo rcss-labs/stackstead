@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -101,6 +102,7 @@ type Ops struct {
 	byStack  map[string][]*op // oldest first, at most maxRecentPerStack
 	shutdown bool
 	nextSeq  uint64
+	onFinish []func(Operation)
 }
 
 // NewOps creates a manager. A timeout <= 0 disables the per-operation timeout.
@@ -212,8 +214,16 @@ func (o *Ops) run(ctx context.Context, rec *op, fn OpFunc) {
 	o.finish(rec, err, ctxErr)
 }
 
-// finish records the final state and releases every subscriber.
+// finish records the final state, releases every subscriber and then calls the
+// OnFinish hooks outside the lock.
 func (o *Ops) finish(rec *op, err, ctxErr error) {
+	info, hooks := o.recordFinish(rec, err, ctxErr)
+	for _, fn := range hooks {
+		fn(info)
+	}
+}
+
+func (o *Ops) recordFinish(rec *op, err, ctxErr error) (Operation, []func(Operation)) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	info := &rec.info
@@ -245,6 +255,7 @@ func (o *Ops) finish(rec *op, err, ctxErr error) {
 	rec.subs = nil
 	close(rec.finished)
 	o.pruneLocked()
+	return *info, slices.Clone(o.onFinish)
 }
 
 func (o *Ops) emit(rec *op, line string) {
