@@ -278,7 +278,6 @@ func runServer(ctx context.Context, env *Env, args []string, restart *atomic.Boo
 
 	stackRegistry := stacks.NewRegistry(db, time.Now)
 	ops := stacks.NewOps(cfg.OperationTimeout, time.Now)
-	storageSvc := storage.NewService(storage.ServiceConfig{Engine: dockerEngine, Registry: stackRegistry, Declarations: storage.NewDeclarationCache(buildRunner(cfg), logger), Now: time.Now, Ops: ops, Actions: actions})
 	// The library service and the stack service need each other: stacks fetch
 	// library images before up, the library asks stacks which images are used.
 	registries := registry.NewService(registry.NewStore(db, time.Now), map[registry.Kind]registry.Provider{
@@ -332,6 +331,13 @@ func runServer(ctx context.Context, env *Env, args []string, restart *atomic.Boo
 		Now:            time.Now,
 	})
 	imagesSvc.SetUsage(stackSvc)
+	imageUpdates := newImageUpdates(cfg, db, dockerEngine, runner, stackSvc, stackRegistry, ops, cache, logger)
+	// An update cut off by a stop or crash is closed out before new ones start.
+	if err := imageUpdates.Recover(ctx); err != nil {
+		logger.Warn("mark interrupted image updates", "err", err)
+	}
+	bg.add(imageUpdates.Run)
+	storageSvc := storage.NewService(storage.ServiceConfig{Engine: dockerEngine, Registry: stackRegistry, Declarations: storage.NewDeclarationCache(buildRunner(cfg), logger), Now: time.Now, Ops: ops, Actions: actions, Rollbacks: imageUpdates})
 	// Sync returns joined per-folder warnings; none of them stop startup.
 	if err := stackSvc.Sync(ctx); err != nil {
 		logger.Warn("stack sync reported problems", "err", err)
@@ -448,6 +454,7 @@ func runServer(ctx context.Context, env *Env, args []string, restart *atomic.Boo
 			Peers:            peersSvc,
 			Exec:             api.ExecOptions{Enabled: cfg.ExecEnabled, MaxSessions: cfg.ExecMaxSessions, IdleTimeout: cfg.ExecIdleTimeout},
 			Updates:          checker,
+			ImageUpdates:     imageUpdates,
 			Version:          version.Get().Version,
 			Host:             collector,
 			Interfaces:       host.InterfaceLister{ProcRoot: "/proc", GOOS: runtime.GOOS},

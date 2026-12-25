@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcss-labs/stackstead/internal/composecli"
 	"github.com/rcss-labs/stackstead/internal/composefile"
 	"github.com/rcss-labs/stackstead/internal/engine"
 	"github.com/rcss-labs/stackstead/internal/stacks"
@@ -741,5 +742,25 @@ func TestImageLineEditedBeforeTheStepIsNotUpdated(t *testing.T) {
 	expect(t, "web", e.running("s", "web"), []string{"web-old"})
 	if slices.Contains(e.composeCalls(), "pull -- web") {
 		t.Error("pulled the edited image")
+	}
+}
+
+// A broken credential helper lets the anonymous check pass and fails the pull.
+func TestCredentialHelperFailureRecreatesNothing(t *testing.T) {
+	e := newEnv(t)
+	one(t, e, "healthy")
+	e.update(t, auto("s", "web")) // old -> new, so there is a rollback tag
+	e.publish("web:1", "third", "healthy")
+	const message = "error getting credentials - err: exec: \"docker-credential-pass\": executable file not found in $PATH"
+	e.pullErr["web"] = &composecli.ExitError{Code: 1, Output: message}
+	before := len(e.composeCalls())
+	op, out := e.update(t, auto("s", "web"))
+	if op.State != stacks.OpFailed || !strings.Contains(op.Error, message) {
+		t.Fatalf("op = %+v\n%s", op, out)
+	}
+	expect(t, "compose", e.composeCalls()[before:], []string{"pull -- web"})
+	expect(t, "web", e.running("s", "web"), []string{"new"})
+	if got := e.tagged("stackstead-rollback/s/web:previous"); got != "old" {
+		t.Errorf("rollback tag = %q, want it where it was", got)
 	}
 }

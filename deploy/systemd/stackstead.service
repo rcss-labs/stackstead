@@ -17,6 +17,9 @@ ExecStartPre=/usr/bin/stackstead config validate --config /etc/stackstead/config
 ExecStart=/usr/bin/stackstead serve --config /etc/stackstead/config.yaml
 Restart=on-failure
 RestartSec=5
+# A stop signals only the server, which cancels its own compose processes and
+# lets the recreate or rollback of an image update finish.
+KillMode=mixed
 StateDirectory=stackstead
 StateDirectoryMode=0700
 # Group-writable new files and directories (0660/0770): admins in the docker group
