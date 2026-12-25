@@ -8,7 +8,12 @@ import (
 	"github.com/rcss-labs/stackstead/internal/alerts"
 )
 
-const maxTextRunes = 4096
+const (
+	maxTextRunes = 4096
+	// maxMessageRunes keeps the whole text under Telegram's limit, which counts
+	// UTF-16 units, and leaves room for the link.
+	maxMessageRunes = 1000
+)
 
 // Event is what a channel sends.
 type Event struct {
@@ -57,6 +62,7 @@ func subject(ev Event) string {
 // renderText is the plain text message. No markup: names and errors are
 // user-controlled.
 func renderText(ev Event) string {
+	ev.Message = truncate(ev.Message, maxMessageRunes)
 	name := subject(ev)
 	kind := kindTitles[ev.Kind]
 	join := func(parts ...string) string { return strings.Join(strings.Fields(strings.Join(parts, " ")), " ") }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/rcss-labs/stackstead/internal/secret"
 )
@@ -105,8 +107,8 @@ func TestRecoveredAndLongText(t *testing.T) {
 		t.Errorf("text = %q", got)
 	}
 	ev.Message = strings.Repeat("é", 5000)
-	if got := []rune(renderText(ev)); len(got) != 4096 || got[4095] != '…' {
-		t.Errorf("length = %d, want 4096 ending in …", len(got))
+	if got := []rune(renderText(ev)); len(got) > 1100 || got[len(got)-1] != '…' {
+		t.Errorf("length = %d, want about 1000 ending in …", len(got))
 	}
 }
 
@@ -272,5 +274,36 @@ func TestTelegramChats(t *testing.T) {
 	_, err = testSenders(busy.URL).chats(context.Background(), fakeToken)
 	if msg := deliveryError(t, err).Msg; msg != "this bot uses a webhook; enter the chat id by hand" {
 		t.Errorf("409 = %q", msg)
+	}
+}
+
+// Telegram echoes the text in its answer, escaped to ASCII. A long message must
+// be accepted once, not taken for a failure and sent again.
+func TestTelegramLongMessageIsDeliveredOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Text string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if len(utf16.Encode([]rune(in.Text))) > 4096 {
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"ok":false,"description":"Bad Request: message is too long"}`)
+			return
+		}
+		var escaped strings.Builder
+		for _, u := range utf16.Encode([]rune(in.Text)) {
+			fmt.Fprintf(&escaped, `\u%04x`, u)
+		}
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"text":"`+escaped.String()+`"}}`)
+	}))
+	defer srv.Close()
+	ev := openEvent
+	ev.URL = "https://dash.lan/stacks/media"
+	for _, msg := range []string{strings.Repeat("backup failed ", 400), strings.Repeat("שגיאה ", 900), strings.Repeat("🔥", 4000)} {
+		ev.Message = msg
+		if err := telegramTo(srv.URL).Send(context.Background(), ev); err != nil {
+			t.Errorf("%.20q…: %v", msg, err)
+		}
+		if !strings.HasSuffix(renderText(ev), ev.URL) {
+			t.Error("the link was cut off")
+		}
 	}
 }

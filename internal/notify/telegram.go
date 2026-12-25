@@ -16,6 +16,11 @@ import (
 // maxUpdatesBytes is the cap for getUpdates, whose reply lists whole messages.
 const maxUpdatesBytes = 1 << 20
 
+// maxSentBytes is the cap for sendMessage, whose reply repeats the text with
+// every non-ASCII character escaped. A reply cut short would look like a
+// failure and the message would be sent again.
+const maxSentBytes = 64 << 10
+
 const maxDescriptionRunes = 200
 
 type telegramSender struct {
@@ -81,7 +86,7 @@ func (s telegramSender) Send(ctx context.Context, ev Event) error {
 	if err != nil {
 		return &DeliveryError{Permanent: true, Msg: "could not encode the message"}
 	}
-	if _, de := s.f.telegram(ctx, s.c.Secrets.BotToken.Reveal(), http.MethodPost, "/sendMessage", body, maxResponseBytes); de != nil {
+	if _, de := s.f.telegram(ctx, s.c.Secrets.BotToken.Reveal(), http.MethodPost, "/sendMessage", body, maxSentBytes); de != nil {
 		return de
 	}
 	return nil
