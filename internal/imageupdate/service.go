@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -355,12 +356,16 @@ func (s *Service) local(ctx context.Context, all []engine.Container, engineErr e
 
 // staticStatus is the status that follows from the file and the host alone,
 // "" when the registry has a say. Those services are never looked up.
+var imageID = regexp.MustCompile(`^(sha256:)?[0-9a-f]{64}$`)
+
 func staticStatus(policy string, svc svcInfo, l localState) string {
 	switch {
 	case policy == PolicyOff:
 		return "off"
 	case svc.image == "" && svc.build:
 		return "build_only"
+	case imageID.MatchString(svc.image):
+		return "local_only"
 	case svc.refErr != nil || svc.image == "":
 		return "error"
 	}

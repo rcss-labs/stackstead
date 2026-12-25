@@ -14,27 +14,27 @@ type ImageUpdates struct {
 // ImageUpdate is one service of a stack in the update centre. Current is null
 // when Docker cannot tell, Available unless the status is update_available.
 type ImageUpdate struct {
-	Stack              string         `json:"stack"`
-	Service            string         `json:"service"`
-	Image              string         `json:"image"`
-	Policy             string         `json:"policy"`
-	Status             string         `json:"status"`
-	HasHealthcheck     bool           `json:"hasHealthcheck"`
+	Stack          string `json:"stack"`
+	Service        string `json:"service"`
+	Image          string `json:"image"`
+	Policy         string `json:"policy"`
+	Status         string `json:"status"`
+	HasHealthcheck bool   `json:"hasHealthcheck"`
 	// HealthTimeoutSeconds is the longest the health gate waits; null when
 	// there is no healthcheck or no container to read it from.
-	HealthTimeoutSeconds *int `json:"healthTimeoutSeconds"`
-	Current            *ImageSide     `json:"current"`
-	Available          *ImageSide     `json:"available"`
-	ReleaseURL         string         `json:"releaseUrl"`
-	NewerTags          ImageNewerTags `json:"newerTags"`
-	NewerTagsTruncated bool           `json:"newerTagsTruncated"`
-	TagEditable        bool           `json:"tagEditable"`
-	Skipped            ImageSkip      `json:"skipped"`
-	CheckedAt          *time.Time     `json:"checkedAt"`
-	ErrorKind          string         `json:"errorKind"`
-	Error              string         `json:"error"`
-	Rollback           ImageRollback  `json:"rollback"`
-	LastRun            *ImageLastRun  `json:"lastRun"`
+	HealthTimeoutSeconds *int           `json:"healthTimeoutSeconds"`
+	Current              *ImageSide     `json:"current"`
+	Available            *ImageSide     `json:"available"`
+	ReleaseURL           string         `json:"releaseUrl"`
+	NewerTags            ImageNewerTags `json:"newerTags"`
+	NewerTagsTruncated   bool           `json:"newerTagsTruncated"`
+	TagEditable          bool           `json:"tagEditable"`
+	Skipped              ImageSkip      `json:"skipped"`
+	CheckedAt            *time.Time     `json:"checkedAt"`
+	ErrorKind            string         `json:"errorKind"`
+	Error                string         `json:"error"`
+	Rollback             ImageRollback  `json:"rollback"`
+	LastRun              *ImageLastRun  `json:"lastRun"`
 }
 
 // ImageSide describes one image. The labelled fields are the publisher's own

@@ -251,3 +251,34 @@ func TestChangesOfANewerTagAreFetchedOnce(t *testing.T) {
 		t.Error("a tag that is not offered was looked up")
 	}
 }
+
+// Docker records the index digest after a pull by tag and the platform digest
+// after a pull by platform digest; either means the image is current.
+func TestLocalImageMatchesEitherDigest(t *testing.T) {
+	check := Check{RemoteDigest: "sha256:index", Details: CheckDetails{For: "sha256:index", PlatformDigest: "sha256:platform"}}
+	for _, local := range []string{"sha256:index", "sha256:platform"} {
+		if !matches([]string{local}, check) {
+			t.Errorf("%s reads as out of date", local)
+		}
+	}
+	if matches([]string{"sha256:other"}, check) {
+		t.Error("another digest reads as current")
+	}
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  web:\n    image: web:1\n")
+	e.deployed("web:1", "s", "web", "same", "none")
+	e.publish("web:1", "same", "none") // the local image only has the platform digest
+	e.check(t)
+	if got := e.item(t, "s", "web").Status; got != "up_to_date" {
+		t.Errorf("status = %q", got)
+	}
+}
+
+func TestAnImageNamedByItsIDIsLocal(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  web:\n    image: "+strings.Repeat("ab", 32)+"\n")
+	e.check(t)
+	if got := e.item(t, "s", "web").Status; got != "local_only" {
+		t.Errorf("status = %q", got)
+	}
+}
