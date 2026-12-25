@@ -17,7 +17,7 @@ import { Field } from '../components/Field';
 import { ListEditor } from '../components/ListEditor';
 import { Segmented } from '../components/Segmented';
 import styles from './NotificationsCard.module.css';
-import { messageOf } from './notificationsShared';
+import { fieldErrorsOf, HEADER_FIELD, messageOf } from './notificationsShared';
 
 const TYPES = [
   { value: 'telegram', label: 'Telegram' },
@@ -55,7 +55,7 @@ function generateSecret(): string {
 }
 
 /** A stored secret shows as "configured" until the user asks to replace it; `value` undefined means keep. */
-function SecretField({ label, id, stored, value, onChange, visible = false, onRemove, hint }: {
+function SecretField({ label, id, stored, value, onChange, visible = false, onRemove, hint, error }: {
   label: string;
   id: string;
   stored: SecretInfo | undefined;
@@ -64,6 +64,7 @@ function SecretField({ label, id, stored, value, onChange, visible = false, onRe
   visible?: boolean;
   onRemove?(): void;
   hint?: string;
+  error?: string;
 }) {
   if (stored?.configured && value === undefined)
     return (
@@ -78,10 +79,11 @@ function SecretField({ label, id, stored, value, onChange, visible = false, onRe
             Remove
           </Button>
         )}
+        {error && <p className={styles.storedError}>{error}</p>}
       </div>
     );
   return (
-    <Field label={label} id={id} mono hint={hint}>
+    <Field label={label} id={id} mono hint={hint} error={error}>
       {({ readOnly: _, ...c }) => (
         <input {...c} type={visible ? 'text' : 'password'} value={value ?? ''} autoComplete="new-password" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
       )}
@@ -106,6 +108,9 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
   const [chatError, setChatError] = useState<string>();
   const [busy, setBusy] = useState<'save' | 'test' | 'chats'>();
   const [error, setError] = useState<string>();
+  // What the server refused, by its field name; a mark goes when that field is edited.
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const accept = (field: string) => setRefused(({ [field]: _edited, ...rest }) => rest);
   const [tested, setTested] = useState<{ ok: boolean; text: string }>();
   const stored = channel?.secrets;
 
@@ -128,6 +133,8 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
     if (busy) return;
     setBusy('save');
     setError(undefined);
+    setTested(undefined);
+    setRefused({});
     const body: ChannelRequest = { name: name.trim(), type, enabled: channel?.enabled ?? true, minSeverity, config: config(), secrets: secrets() };
     try {
       if (channel) await api.updateChannel(channel.id, body);
@@ -135,18 +142,22 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
       onSaved();
     } catch (e) {
       setError(messageOf(e));
+      setRefused(fieldErrorsOf(e));
       setBusy(undefined);
     }
   }
 
   async function test() {
     setBusy('test');
+    setError(undefined);
     setTested(undefined);
+    setRefused({});
     try {
       await api.test({ channelId: channel?.id, name: name.trim(), type, config: config(), secrets: secrets() });
       setTested({ ok: true, text: 'Test sent' });
     } catch (e) {
       setTested({ ok: false, text: messageOf(e) });
+      setRefused(fieldErrorsOf(e));
     } finally {
       setBusy(undefined);
     }
@@ -237,13 +248,16 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
               stored={removeSigning ? undefined : stored?.signingSecret}
               value={signing}
               visible={generated}
+              error={refused['secrets.signingSecret']}
               onChange={(v) => {
                 setSigning(v);
                 setGenerated(false);
+                accept('secrets.signingSecret');
               }}
               onRemove={() => {
                 setRemoveSigning(true);
                 setSigning('');
+                accept('secrets.signingSecret');
               }}
             />
             <div className={styles.cluster}>
@@ -253,6 +267,7 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
                 onClick={() => {
                   setSigning(generateSecret());
                   setGenerated(true);
+                  accept('secrets.signingSecret');
                 }}
               >
                 Generate
@@ -265,7 +280,8 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
               items={headers}
               onChange={(next) => next.length <= MAX_HEADERS && setHeaders(next)}
               newItem={() => ({ name: '', value: '' })}
-              row={(header, i, update) => {
+              errors={Object.fromEntries(headers.flatMap((h, i) => (refused[HEADER_FIELD + h.name.trim()] ? [[i, refused[HEADER_FIELD + h.name.trim()]]] : [])))}
+              row={(header, i, update, errorId) => {
                 const info = stored?.headers?.[header.name];
                 return (
                   <>
@@ -277,7 +293,12 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
                       autoComplete="new-password"
                       value={header.value}
                       placeholder={info?.configured ? configured(info) : 'value'}
-                      onChange={(e) => update({ ...header, value: e.target.value })}
+                      aria-invalid={errorId ? 'true' : undefined}
+                      aria-describedby={errorId}
+                      onChange={(e) => {
+                        update({ ...header, value: e.target.value });
+                        accept(HEADER_FIELD + header.name.trim());
+                      }}
                     />
                   </>
                 );

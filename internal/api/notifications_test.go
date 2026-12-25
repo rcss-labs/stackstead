@@ -253,6 +253,41 @@ func TestNotificationTestAndChats(t *testing.T) {
 	}
 }
 
+// Whoever points a saved webhook at another server must not receive the stored
+// signing secret and header values there.
+func TestWebhookSecretsDoNotFollowToAnotherServer(t *testing.T) {
+	env := newNotifyEnv(t)
+	leaked := 0
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { leaked++ }))
+	defer other.Close()
+	env.call(t, "POST", "/api/notifications/channels", env.webhook(), 201)
+	const save, test = "/api/notifications/channels/1", "/api/notifications/test"
+	body := func(url, secrets string) string {
+		return fmt.Sprintf(`{"channelId":1,"name":"hook","type":"webhook","config":{"headers":["Authorization"]},"secrets":{"url":%q%s}}`, url, secrets)
+	}
+	// The save route has no channelId.
+	put := func(b string) string { return strings.Replace(b, `"channelId":1,`, "", 1) }
+	port := strings.TrimPrefix(env.receiver, "http://127.0.0.1")
+	for _, url := range []string{other.URL + ntHook, "https://127.0.0.1" + port + ntHook, "http://localhost" + port + ntHook} {
+		for _, rt := range []struct{ method, path, body string }{{"PUT", save, put(body(url, ""))}, {"POST", test, body(url, "")}} {
+			env.clock.Advance(5e9)
+			raw := env.call(t, rt.method, rt.path, rt.body, 422)
+			var got struct{ Fields []apitypes.FieldError }
+			_ = json.Unmarshal([]byte(raw), &got)
+			if len(got.Fields) != 2 || got.Fields[0].Field != "secrets.signingSecret" || got.Fields[1].Field != "secrets.headers.Authorization" ||
+				!strings.Contains(got.Fields[0].Message, "enter it again") {
+				t.Errorf("%s to %s: %s", rt.path, url, raw)
+			}
+		}
+	}
+	if leaked != 0 {
+		t.Fatal("the other server received a request")
+	}
+	// Another path on the same server keeps them; new or cleared ones are fine.
+	env.call(t, "PUT", save, put(body(strings.ToUpper(env.receiver[:4])+env.receiver[4:]+"/other", "")), 200)
+	env.call(t, "PUT", save, put(body(other.URL, `,"signingSecret":"","headers":{"Authorization":"new"}`)), 200)
+}
+
 func TestNotificationResponsesHaveNoSecrets(t *testing.T) {
 	env := newNotifyEnv(t)
 	env.call(t, "POST", "/api/notifications/channels", env.telegram("phone"), 201)

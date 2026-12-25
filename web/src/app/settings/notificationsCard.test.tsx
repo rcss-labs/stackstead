@@ -191,6 +191,30 @@ describe('NotificationsCard', () => {
     expect(await within(dialog).findByText(/already in use/)).toBeTruthy();
   });
 
+  it('says which stored secrets another server needs again, for a test and a save', async () => {
+    const message = 'enter it again or remove it: the URL points to another server';
+    const refused = {
+      status: 422,
+      body: { error: 'x', fields: [{ field: 'secrets.signingSecret', message }, { field: 'secrets.headers.X-Key', message }] },
+    };
+    mount({ 'POST /api/notifications/test': refused, 'PUT /api/notifications/channels/2': refused });
+    const dialog = await open('Edit ops');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Replace URL' }));
+    await userEvent.type(input(dialog, 'URL'), 'https://other.lan/hook');
+    for (const button of ['Send test', 'Save']) {
+      await userEvent.click(within(dialog).getByRole('button', { name: button }));
+      expect(await within(dialog).findByText('Signing secret, Header X-Key: ' + message)).toBeTruthy();
+      expect(dialog.textContent).not.toContain('secrets.');
+      const value = input(dialog, 'Header 1 value');
+      expect(value.getAttribute('aria-invalid')).toBe('true');
+      expect(document.getElementById(value.getAttribute('aria-describedby')!)!.textContent).toContain(message);
+    }
+    // The secret can still be replaced or removed, and a corrected field loses its mark.
+    expect(within(dialog).getByRole('button', { name: 'Remove Signing secret' })).toBeTruthy();
+    await userEvent.type(input(dialog, 'Header 1 value'), 'n');
+    expect(input(dialog, 'Header 1 value').getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('confirms before deleting a channel', async () => {
     mount({ 'DELETE /api/notifications/channels/1': { status: 204 } });
     await userEvent.click(await screen.findByRole('button', { name: 'Delete phone' }));

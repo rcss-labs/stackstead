@@ -349,8 +349,9 @@ of a failed operation's error. Telegram is a third party that receives them.
 
 A signed-in user can make the server send requests to any URL, including
 addresses on your network and on loopback; this is intended, and signed-in
-users are already root-equivalent. The same user can point a saved webhook at
-another URL and so receive its stored headers. Connected servers cannot read
+users are already root-equivalent. A saved webhook's signing secret and
+header values stay with its server: when the scheme, host or port of the URL
+changes, for a save or a test, they must be entered again. Connected servers cannot read
 or change notification settings.
 
 ## Backups and restore

@@ -751,9 +751,9 @@ or `null`, and a validation error is `422 {error, fields: [{field, message}]}`.
 | --- | --- |
 | `GET /api/notifications/channels` | the channels: `id` (number), `name`, `type` (`telegram` or `webhook`), `enabled`, `minSeverity` (`danger`, `warning`, `info`), `config` (`{chatId}`, or `{headers: [name]}`), `secrets`, `createdAt`, `lastOkAt`, `lastErrorAt`, `lastError`, `failingSince` |
 | `POST /api/notifications/channels` | `{name, type, enabled, minSeverity, config, secrets}`, answers 201. At most 20 channels |
-| `PUT /api/notifications/channels/{id}` | the same body. An omitted or `null` secret keeps the stored one, `""` clears an optional one; a header left out of `config.headers` is dropped. The type cannot change |
+| `PUT /api/notifications/channels/{id}` | the same body. An omitted or `null` secret keeps the stored one, `""` clears an optional one; a header left out of `config.headers` is dropped. The type cannot change. When the scheme, host or port of a webhook's `url` changes, each stored signing secret and header value must be sent again or removed (422 naming the field) |
 | `DELETE /api/notifications/channels/{id}` | 204 |
-| `POST /api/notifications/test` | `{channelId?, name?, type, config, secrets}`, omitted secrets coming from `channelId`; `{ok: true}`, or 502 with the channel's error |
+| `POST /api/notifications/test` | `{channelId?, name?, type, config, secrets}`, omitted secrets coming from `channelId` under the same rule for a changed `url`; `{ok: true}`, or 502 with the channel's error |
 | `POST /api/notifications/telegram/chats` | `{botToken?, channelId?}`; `[{id, type, title}]` |
 | `GET`, `PUT /api/notifications/settings` | `{publicUrl}`: the address links in messages start with; `""` means no links |
 | `GET /api/notifications/rules` | `{defaults: {kind: effective}, global: {kind: fields}}`: the built-in values, and only what you set |

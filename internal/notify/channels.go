@@ -81,7 +81,58 @@ func buildChannel(old Channel, req apitypes.NotificationChannelRequest) (Channel
 	if n := len(c.Secrets.SigningSecret.Reveal()); n != 0 && (n < 16 || n > 256) {
 		return c, invalid("secrets.signingSecret", "must have 16 to 256 characters")
 	}
+	if err := keepsToServer(u, old, req); err != nil {
+		return c, err
+	}
 	return c, mergeHeaders(&c, old, req)
+}
+
+// keepsToServer refuses to carry stored secrets over to another server: they
+// can be set but not read, and a changed URL would hand them out.
+func keepsToServer(u *url.URL, old Channel, req apitypes.NotificationChannelRequest) error {
+	was, err := url.Parse(old.Secrets.URL.Reveal())
+	if err != nil || was.Host == "" || origin(was) == origin(u) {
+		return nil
+	}
+	var v ValidationError
+	refuse := func(field string) {
+		v.Fields = append(v.Fields, apitypes.FieldError{Field: field,
+			Message: "enter it again or remove it: the URL points to another server"})
+	}
+	if req.Secrets.SigningSecret == nil && old.Secrets.SigningSecret != "" {
+		refuse("secrets.signingSecret")
+	}
+	for _, name := range req.Config.Headers {
+		if headerValue(req.Secrets.Headers, name) != nil {
+			continue
+		}
+		for stored := range old.Secrets.Headers {
+			if strings.EqualFold(stored, name) {
+				refuse("secrets.headers." + name)
+			}
+		}
+	}
+	if len(v.Fields) > 0 {
+		return &v
+	}
+	return nil
+}
+
+func origin(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
+}
+
+func headerValue(m map[string]*string, name string) *string {
+	for k, v := range m {
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return nil
 }
 
 // mergeHeaders fills the webhook headers: config.headers names them, a value
@@ -89,14 +140,6 @@ func buildChannel(old Channel, req apitypes.NotificationChannelRequest) (Channel
 func mergeHeaders(c *Channel, old Channel, req apitypes.NotificationChannelRequest) error {
 	if len(req.Config.Headers) > maxHeaders {
 		return invalid("config.headers", "at most 5 headers")
-	}
-	lookup := func(m map[string]*string, name string) *string {
-		for k, v := range m {
-			if strings.EqualFold(k, name) {
-				return v
-			}
-		}
-		return nil
 	}
 	seen := map[string]bool{}
 	for _, name := range req.Config.Headers {
@@ -106,7 +149,7 @@ func mergeHeaders(c *Channel, old Channel, req apitypes.NotificationChannelReque
 		}
 		seen[lower] = true
 		var value secret.Secret
-		if v := lookup(req.Secrets.Headers, name); v != nil {
+		if v := headerValue(req.Secrets.Headers, name); v != nil {
 			if *v == "" {
 				continue
 			}
