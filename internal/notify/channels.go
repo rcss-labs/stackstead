@@ -90,8 +90,11 @@ func buildChannel(old Channel, req apitypes.NotificationChannelRequest) (Channel
 // keepsToServer refuses to carry stored secrets over to another server: they
 // can be set but not read, and a changed URL would hand them out.
 func keepsToServer(u *url.URL, old Channel, req apitypes.NotificationChannelRequest) error {
-	was, err := url.Parse(old.Secrets.URL.Reveal())
-	if err != nil || was.Host == "" || origin(was) == origin(u) {
+	stored := old.Secrets.URL.Reveal()
+	if stored == "" {
+		return nil
+	}
+	if was, err := url.Parse(stored); err == nil && origin(was) == origin(u) {
 		return nil
 	}
 	var v ValidationError

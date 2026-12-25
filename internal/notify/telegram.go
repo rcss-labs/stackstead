@@ -50,7 +50,7 @@ func (f senderFactory) telegram(ctx context.Context, token, method, path string,
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, raw, err := f.do(req, limit)
+	resp, raw, err := f.do(req, limit) //nolint:bodyclose // do reads and closes the body
 	if err != nil {
 		return fail(false, 0, "could not reach Telegram: "+err.Error())
 	}

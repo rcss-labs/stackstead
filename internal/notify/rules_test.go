@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -91,8 +92,8 @@ func TestValidateRule(t *testing.T) {
 			}
 			continue
 		}
-		v, ok := err.(*ValidationError)
-		if !ok || v.Fields[0].Field != tc.field {
+		var v *ValidationError
+		if !errors.As(err, &v) || v.Fields[0].Field != tc.field {
 			t.Errorf("%s: err = %v, want a validation error on %s", tc.name, err, tc.field)
 		}
 	}

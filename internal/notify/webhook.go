@@ -85,7 +85,7 @@ func (s webhookSender) Send(ctx context.Context, ev Event) error {
 		req.Header.Set("X-Stackstead-Timestamp", ts)
 		req.Header.Set("X-Stackstead-Signature", "sha256="+signature(key, ts, body))
 	}
-	resp, _, err := s.f.do(req, maxResponseBytes)
+	resp, _, err := s.f.do(req, maxResponseBytes) //nolint:bodyclose // do reads and closes the body
 	if err != nil {
 		return fail(false, 0, "could not reach the webhook: "+err.Error())
 	}
