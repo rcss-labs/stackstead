@@ -374,7 +374,7 @@ func TestE2ESmoke(t *testing.T) {
 
 	if socket != "" {
 		t.Run("storage cleanup", func(t *testing.T) { storageCleanup(t, c, srv.bin) })
-		t.Run("docker stack", func(t *testing.T) { dockerStack(t, c) })
+		t.Run("docker stack", func(t *testing.T) { dockerStack(t, c, srv) })
 		t.Run("dockerfile stack", func(t *testing.T) { dockerfileStack(t, c, srv) })
 	} else {
 		t.Log("docker unavailable: skipped the stack lifecycle part")
@@ -513,10 +513,43 @@ func projectContainers(project string) []string {
 	return strings.Fields(string(out))
 }
 
+// failureLogLines is how much of a server's log a failed test prints.
+const failureLogLines = 200
+
+type serverLog struct {
+	name   string
+	stderr *syncBuffer
+}
+
+// diagnoseOnFailure makes a failed test print what Docker knows about the
+// project's containers and the end of each server log.
+// Register it after the cleanup that removes the containers, so that it runs
+// before them.
+func diagnoseOnFailure(t *testing.T, project string, logs func() []serverLog) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		out, err := dockerOutput("ps", "-a", "--no-trunc", "--filter", "label=com.docker.compose.project="+project,
+			"--format", "{{.ID}} {{.Names}} state={{.State}} status={{.Status}} created={{.CreatedAt}}")
+		t.Logf("docker containers of %s (err %v):\n%s", project, err, out)
+		for _, id := range projectContainers(project) {
+			out, err := dockerOutput("inspect", "--format", "{{.Name}} {{json .State}}", id)
+			t.Logf("docker state (err %v): %s", err, out)
+		}
+		for _, log := range logs() {
+			lines := strings.Split(strings.TrimRight(redact(log.stderr.String()), "\n"), "\n")
+			lines = lines[max(0, len(lines)-failureLogLines):]
+			t.Logf("last %d log lines of %s:\n%s", len(lines), log.name, strings.Join(lines, "\n"))
+		}
+	})
+}
+
 // dockerStack creates, starts, observes and removes a throwaway stack. The
 // name is unique so a pre-existing container is never touched; cleanup is
 // registered before anything is created.
-func dockerStack(t *testing.T, c *client) {
+func dockerStack(t *testing.T, c *client, srv *e2eServer) {
 	var rnd [3]byte
 	_, _ = rand.Read(rnd[:])
 	name := fmt.Sprintf("e2e-smoke-%x", rnd)
@@ -531,6 +564,7 @@ func dockerStack(t *testing.T, c *client) {
 		_, _ = dockerOutput("network", "rm", name+"_default")
 		_, _ = dockerOutput("volume", "rm", name+"_data")
 	})
+	diagnoseOnFailure(t, name, func() []serverLog { return []serverLog{{"the server", srv.stderr}} })
 
 	c.expect(201, "POST", "/api/stacks", map[string]any{
 		"name": name, "services": []any{

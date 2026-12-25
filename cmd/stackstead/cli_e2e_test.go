@@ -639,6 +639,8 @@ func TestE2EBackupRestore(t *testing.T) {
 		_, _ = dockerOutput("volume", "rm", "-f", volume)
 	}
 	t.Cleanup(removeResources)
+	logs := []serverLog{{"the server before the restore", srv.stderr}}
+	diagnoseOnFailure(t, name, func() []serverLog { return logs })
 
 	api := newClient(t, r.base)
 	api.expect(204, "POST", "/api/login", map[string]string{"username": "admin", "password": password})
@@ -711,6 +713,11 @@ func TestE2EBackupRestore(t *testing.T) {
 	if len(listed) != 1 {
 		t.Fatalf("backup list = %+v, want one archive", listed)
 	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			logWasRunning(t, archive+".manifest.json")
+		}
+	})
 
 	// Lose the host: stop the server, remove its data, its stacks and the Docker resources.
 	srv.stop(t)
@@ -746,7 +753,7 @@ func TestE2EBackupRestore(t *testing.T) {
 		t.Fatalf("restore: exit %d\nstdout: %s\nstderr: %s", code, out, redact(errOut))
 	}
 
-	r.startServer()
+	logs = append(logs, serverLog{"the server after the restore", r.startServer().stderr})
 	api = newClient(t, r.base)
 	api.expect(204, "POST", "/api/login", map[string]string{"username": "admin", "password": password})
 	deadline := time.Now().Add(120 * time.Second)
@@ -780,6 +787,30 @@ func TestE2EBackupRestore(t *testing.T) {
 	volOut, err := dockerOutput("run", "--rm", "-v", volume+":/vol", "--entrypoint", "cat", "nginx:alpine", "/vol/vol.txt")
 	if err != nil || string(volOut) != volumeContent {
 		t.Errorf("restored volume file = %q, %v; want %q", volOut, err, volumeContent)
+	}
+}
+
+// logWasRunning prints, for each stack in a backup's manifest, whether the
+// backup saw it running: a restore starts only those.
+func logWasRunning(t *testing.T, sidecar string) {
+	t.Helper()
+	raw, err := os.ReadFile(sidecar)
+	if err != nil {
+		t.Logf("read backup manifest: %v", err)
+		return
+	}
+	var m struct {
+		Stacks []struct {
+			Name       string `json:"name"`
+			WasRunning bool   `json:"wasRunning"`
+		} `json:"stacks"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Logf("read backup manifest: %v", err)
+		return
+	}
+	for _, s := range m.Stacks {
+		t.Logf("backup manifest: stack %s wasRunning=%t", s.Name, s.WasRunning)
 	}
 }
 
