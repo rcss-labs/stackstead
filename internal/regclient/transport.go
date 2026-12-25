@@ -88,7 +88,7 @@ func newTLSTransport(base http.RoundTripper) http.RoundTripper {
 	if unverified.TLSClientConfig == nil {
 		unverified.TLSClientConfig = &tls.Config{}
 	}
-	unverified.TLSClientConfig.InsecureSkipVerify = true
+	unverified.TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // only used for registries the daemon treats as insecure
 	return tlsTransport{verified: transport, unverified: unverified}
 }
 
