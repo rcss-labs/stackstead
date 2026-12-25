@@ -226,3 +226,19 @@ func TestCredentialsNeverFormatted(t *testing.T) {
 		t.Errorf("credentials leak: %s", out)
 	}
 }
+
+func TestEmptyCredHelperTurnsTheDefaultStoreOff(t *testing.T) {
+	run := func(context.Context, string, string) ([]byte, error) {
+		t.Error("helper run")
+		return nil, errors.New("run")
+	}
+	store := regclient.NewDockerConfigStore(configDir(t, `{
+		"auths": {"registry.test": {"auth": "`+auth("file", "fake-password")+`"}},
+		"credsStore": "desktop",
+		"credHelpers": {"registry.test": ""}
+	}`), run)
+	creds, ok, err := store.Get(ctx, "registry.test")
+	if err != nil || !ok || creds.Username != "file" {
+		t.Errorf("Get = user %q, %v, %v; want the auths entry", creds.Username, ok, err)
+	}
+}

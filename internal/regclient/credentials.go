@@ -90,8 +90,8 @@ func (s *dockerConfigStore) Get(ctx context.Context, registryHost string) (Crede
 	if registryHost == hubRegistry {
 		server = hubServerURL
 	}
-	helper := config.CredHelpers[server]
-	if helper == "" {
+	helper, listed := config.CredHelpers[server]
+	if !listed { // an empty name selects the auths section
 		helper = config.CredsStore
 	}
 	if helper != "" {
