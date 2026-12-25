@@ -29,6 +29,8 @@ const (
 	composeProjectLabel = "com.docker.compose.project"
 )
 
+var errNotSynced = fmt.Errorf("%w: container state is not synced", engine.ErrUnavailable)
+
 // Source is the engine as the cache uses it; satisfied by *engine.Client.
 type Source interface {
 	Containers(ctx context.Context) ([]engine.Container, error)
@@ -56,6 +58,9 @@ type Cache struct {
 	backoff  Backoff
 	debounce time.Duration
 	onWait   func(time.Duration) // test hook: called with each reconnect wait
+	// syncing (capacity 1) is held from before a listing is requested until it
+	// is stored, so an older listing never replaces a newer one.
+	syncing chan struct{}
 
 	mu         sync.RWMutex
 	containers []engine.Container
@@ -85,7 +90,8 @@ func New(src Source, logger *slog.Logger, backoff Backoff) *Cache {
 		backoff.Max = backoff.Min
 	}
 	return &Cache{src: src, log: logger, backoff: backoff, debounce: defaultDebounce,
-		subs: map[int]chan Change{}, eventSubs: map[int]chan engine.Event{}}
+		syncing: make(chan struct{}, 1),
+		subs:    map[int]chan Change{}, eventSubs: map[int]chan engine.Event{}}
 }
 
 // Run keeps the cache current until ctx is done. Each round subscribes to
@@ -152,7 +158,7 @@ func (c *Cache) session(ctx context.Context) (stable bool, err error) {
 	// Lasting Backoff.Max counts as stable only after a successful resync; a
 	// listing that hangs and then fails proves nothing.
 	defer func() { stable = stable || (synced && time.Since(begun) >= c.backoff.Max) }()
-	if err := c.resync(sctx, nil); err != nil {
+	if err := c.resync(sctx, nil, true); err != nil {
 		return false, err
 	}
 	synced = true
@@ -198,7 +204,7 @@ func (c *Cache) session(ctx context.Context) (stable bool, err error) {
 		case <-fire:
 			fire = nil
 			forced := slices.Collect(maps.Keys(touched))
-			if err := c.resync(sctx, forced); err != nil {
+			if err := c.resync(sctx, forced, true); err != nil {
 				return stable, err
 			}
 			clear(touched)
@@ -222,13 +228,28 @@ func streamEnd(errs <-chan error) error {
 // snapshot is kept across disconnects so changes made meanwhile are reported.
 // Projects in forced are published too even when their containers are
 // unchanged (a quick restart), once each together with the diff.
-func (c *Cache) resync(ctx context.Context, forced []string) error {
+//
+// Only the event session may connect the cache: without connect, a
+// disconnected cache is left alone and errNotSynced is returned.
+func (c *Cache) resync(ctx context.Context, forced []string, connect bool) error {
+	select {
+	case c.syncing <- struct{}{}:
+		defer func() { <-c.syncing }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if !connect && !c.Connected() {
+		return errNotSynced
+	}
 	fresh, err := c.src.Containers(ctx)
 	if err != nil {
 		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if !connect && !c.connected {
+		return errNotSynced // the event stream was lost during the listing
+	}
 	old := byProject(c.containers)
 	c.containers = fresh
 	projects := changedProjects(old, byProject(fresh))
@@ -246,6 +267,14 @@ func (c *Cache) resync(ctx context.Context, forced []string) error {
 	}
 	return nil
 }
+
+// Refresh replaces the snapshot with a listing requested after the call, so
+// that reads which follow show at least the state of this moment without
+// waiting for the event and its debounce. It lasts no longer than ctx. While
+// the cache is disconnected it asks Docker nothing and returns an error
+// wrapping engine.ErrUnavailable; Containers fails then too, and reconnecting
+// resyncs.
+func (c *Cache) Refresh(ctx context.Context) error { return c.resync(ctx, nil, false) }
 
 // setConnected records a connection state; publish announces a transition.
 func (c *Cache) setConnected(v, publish bool) {
@@ -334,7 +363,7 @@ func (c *Cache) Containers(context.Context) ([]engine.Container, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if !c.connected {
-		return nil, fmt.Errorf("%w: container state is not synced", engine.ErrUnavailable)
+		return nil, errNotSynced
 	}
 	out := make([]engine.Container, len(c.containers))
 	for i, ct := range c.containers {
