@@ -1,0 +1,17 @@
+{
+  "ImageUsage": {
+    "ActiveCount": 1,
+    "TotalCount": 2,
+    "TotalSize": 50,
+    "Items": [
+      {
+        "Id": "img",
+        "Size": 100,
+        "SharedSize": 40
+      },
+      {
+        "Id": "unknown"
+      }
+    ]
+  }
+}
