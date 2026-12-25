@@ -338,3 +338,14 @@ func TestStoredTimesInTheFutureDoNotFreezeAnIncident(t *testing.T) {
 	want(t, r.tick(0))
 	want(t, r.tick(2*time.Minute), "1 recovered unhealthy media/app")
 }
+
+// The restart scan lags by a minute, so a stack stopped soon after it began to
+// crash first counts as a loop when it is already stopped.
+func TestLoopFirstCountedAfterADeliberateStopSendsNothing(t *testing.T) {
+	r := newRig(t)
+	want(t, r.tick(0))
+	r.s.handleOperation(context.Background(), stacks.Operation{Stack: "media", Action: "stop", State: stacks.OpSucceeded})
+	r.alerts.set(alert("restart_loop", "media", "app"), alert("restart_loop", "web", "app"))
+	want(t, r.tick(time.Minute), "1 open restart_loop web/app")
+	want(t, r.tick(time.Hour))
+}

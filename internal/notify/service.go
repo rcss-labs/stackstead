@@ -64,6 +64,7 @@ type Service struct {
 	incidents map[string]Incident // nil until loaded
 	sentAt    map[string]time.Time
 	failures  map[string]*opCount
+	stops     map[string]time.Time // stack -> when it was last stopped on purpose
 
 	mu     sync.Mutex
 	cached *ruleSet
@@ -88,6 +89,7 @@ func New(deps Deps) *Service {
 		ops:         make(chan stacks.Operation, 64),
 		sentAt:      map[string]time.Time{},
 		failures:    map[string]*opCount{},
+		stops:       map[string]time.Time{},
 	}
 	s.newSender = s.senders.sender
 	s.disp = &dispatcher{after: deps.After, send: s.send, done: s.delivered, workers: map[int64]*worker{}}

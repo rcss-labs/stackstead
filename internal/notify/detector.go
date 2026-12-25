@@ -16,6 +16,8 @@ import (
 const (
 	resendAfter = 15 * time.Minute
 	collapseFor = 10 * time.Minute
+	// restartLag bounds how late the restart scan notices a restart.
+	restartLag = 3 * time.Minute
 )
 
 // containerDerived kinds cannot be judged while Docker is unreachable.
@@ -106,6 +108,13 @@ func (s *Service) evaluate(ctx context.Context) {
 		}
 		if active {
 			inc.Severity, inc.Message = a.Severity, a.Message
+		}
+		if !known && inc.Kind == KindRestartLoop {
+			if at, ok := s.stops[inc.Stack]; ok && s.deps.Now().Sub(at) < restartLag {
+				// The restarts were before the stop.
+				now := s.deps.Now()
+				inc.State, inc.FirstSeen, inc.ChangedAt = StateStopped, now, now
+			}
 		}
 		judged[key] = true
 		s.stepLocked(ctx, inc, known, active, rule)
@@ -393,6 +402,8 @@ func (s *Service) eachStopped(ctx context.Context, stack, service string, visit 
 func (s *Service) silenceStopped(ctx context.Context, stack, service string) {
 	s.book.Lock()
 	defer s.book.Unlock()
+	maps.DeleteFunc(s.stops, func(_ string, at time.Time) bool { return s.deps.Now().Sub(at) >= restartLag })
+	s.stops[stack] = s.deps.Now()
 	s.eachStopped(ctx, stack, service, func(key string, inc Incident) {
 		if inc.State == StateClosed {
 			return
