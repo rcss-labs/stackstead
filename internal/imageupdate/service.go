@@ -25,7 +25,10 @@ import (
 	"github.com/rcss-labs/stackstead/internal/state"
 )
 
-const oneoffLabel = "com.docker.compose.oneoff"
+const (
+	oneoffLabel  = "com.docker.compose.oneoff"
+	projectLabel = "com.docker.compose.project" // on images: the project compose built it for
+)
 
 // Registry is what the checker asks registries; *regclient.Client satisfies it.
 type Registry interface {
@@ -315,6 +318,7 @@ type localState struct {
 	image      engine.ImageInspect // oldest image among the containers, or what Up would use
 	hasImage   bool
 	digests    []string // repository digests of image for the service's repository
+	built      bool     // compose built image for this service here
 }
 
 func (l localState) deployed() bool { return len(l.containers) > 0 }
@@ -361,6 +365,7 @@ func (s *Service) local(ctx context.Context, all []engine.Container, engineErr e
 	}
 	if l.hasImage {
 		l.digests = repoDigests(l.image, svc.ref)
+		l.built = svc.build && l.image.Labels[projectLabel] == project
 	}
 	return l
 }
@@ -386,7 +391,7 @@ func staticStatus(policy string, svc svcInfo, l localState) string {
 	switch {
 	case svc.ref.Digest != "":
 		return "pinned"
-	case l.hasImage && len(l.digests) == 0:
+	case l.hasImage && (len(l.digests) == 0 || l.built):
 		return "local_only"
 	}
 	return ""

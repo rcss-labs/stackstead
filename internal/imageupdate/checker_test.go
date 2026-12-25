@@ -339,3 +339,28 @@ func TestRollbackNeverPullsDespitePullPolicyAlways(t *testing.T) {
 	expect(t, "compose", e.composeCalls(), []string{"pull -- web", upArgs + "web", upArgs + "web"})
 	expect(t, "web", e.running("s", "web"), []string{"old"})
 }
+
+// Docker's containerd image store gives an image built here a repository digest
+// too. Its name may also exist on Docker Hub, and an update would then replace
+// the user's own build with that image.
+func TestAnImageComposeBuiltHereIsLocal(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  own:\n    image: app:1\n    build: ./app\n  pulled:\n    image: tool:1\n    build: ./tool\n")
+	own := e.deployed("app:1", "s", "own", "mine", "none")
+	own.labels["com.docker.compose.project"] = "s"
+	e.deployed("tool:1", "s", "pulled", "theirs", "none")
+	e.publish("app:1", "a stranger's", "none")
+	e.publish("tool:1", "theirs too", "none")
+	e.check(t)
+	if got := e.item(t, "s", "own").Status; got != "local_only" {
+		t.Errorf("built here: status = %q", got)
+	}
+	if got := e.item(t, "s", "pulled").Status; got != "update_available" {
+		t.Errorf("pulled although it could be built: status = %q", got)
+	}
+	for _, r := range e.requests() {
+		if strings.Contains(r, "library/app") {
+			t.Errorf("asked a registry about it: %s", r)
+		}
+	}
+}
