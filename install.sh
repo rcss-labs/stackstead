@@ -410,6 +410,22 @@ detect_platform() {
 	esac
 }
 
+# The binary needs macOS 13: on an older system it would replace a working
+# install with one that cannot start. An unreadable version is not refused.
+MACOS_MIN=13
+require_macos_version() {
+	[ "$OS" = darwin ] || return 0
+	have sw_vers || return 0
+	macos=$(sw_vers -productVersion 2>/dev/null) || return 0
+	major=${macos%%.*}
+	case $major in
+	'' | *[!0-9]*) return 0 ;;
+	esac
+	if [ "$major" -lt "$MACOS_MIN" ]; then
+		die 3 "Stackstead needs macOS $MACOS_MIN or later; this Mac runs macOS $macos. Nothing was changed: a version that is already installed keeps working (v0.7.1 was the last release for macOS 12)"
+	fi
+}
+
 require_root() {
 	[ "$OS" = linux ] || return 0
 	[ -n "$ROOT" ] && return 0
@@ -1538,6 +1554,7 @@ main() {
 		exit 0
 	fi
 
+	require_macos_version
 	if [ -n "$FROM_PKG" ]; then
 		stage_from_pkg
 	else
