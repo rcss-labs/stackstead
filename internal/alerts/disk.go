@@ -50,6 +50,14 @@ func (e *Engine) SetThresholds(t Thresholds) {
 	e.mu.Unlock()
 }
 
+// SetNotify enables notify_failing alerts. Call it before the first Alerts
+// call.
+func (e *Engine) SetNotify(n NotifyHealth) {
+	e.mu.Lock()
+	e.notify = n
+	e.mu.Unlock()
+}
+
 // AssumeDiskLow restores the hysteresis state of an alert known to have been
 // active before a restart, so a disk between the lines is still reported.
 func (e *Engine) AssumeDiskLow(key string) {

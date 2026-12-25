@@ -80,6 +80,8 @@ func renderText(ev Event) string {
 			title = kind
 		}
 		lines = []string{join("✅", title, "recovered after", shortDuration(ev.At.Sub(ev.Since))), ev.Message}
+	case EventFlapping:
+		lines = []string{"🟠 " + ev.Message}
 	default:
 		lines = []string{icon + " " + ev.Message}
 	}

@@ -27,8 +27,9 @@ type Engine struct {
 	inspector  ContainerInspector // nil: alerts carry no exit code or memory limit
 	now        func() time.Time
 
-	disk       DiskSource // nil: no disk_low alerts
-	thresholds Thresholds // nil: built-in defaults
+	notify     NotifyHealth // nil: no notify_failing alerts
+	disk       DiskSource   // nil: no disk_low alerts
+	thresholds Thresholds   // nil: built-in defaults
 
 	mu       sync.Mutex
 	cached   []Alert
@@ -144,6 +145,7 @@ func (e *Engine) compute(ctx context.Context) ([]Alert, error) {
 	items := evaluate(details, containers, restarts, e.conn.Connected(), e.metrics.Degraded(), threshold)
 	items = append(items, e.backupAlerts(ctx)...)
 	items = append(items, e.diskAlerts(ctx)...)
+	items = append(items, e.notifyAlerts(ctx)...)
 
 	now := e.now()
 	e.mu.Lock()

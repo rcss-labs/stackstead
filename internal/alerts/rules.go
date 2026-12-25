@@ -3,6 +3,7 @@ package alerts
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -253,4 +254,21 @@ func (e *Engine) backupAlerts(ctx context.Context) []item {
 			Message: fmt.Sprintf("Last backup was partial: %d item(s) failed", failed)}, startedAt: run.EndedAt}}
 	}
 	return nil
+}
+
+func (e *Engine) notifyAlerts(ctx context.Context) []item {
+	if e.notify == nil {
+		return nil
+	}
+	var out []item
+	for _, c := range e.notify.Failing(ctx) {
+		kind := "Webhook"
+		if c.Type == "telegram" {
+			kind = "Telegram"
+		}
+		out = append(out, item{Alert: Alert{Kind: KindNotifyFailing, Severity: SeverityWarning,
+			Message: fmt.Sprintf("%s %q failing: %s", kind, c.Name, c.Error)},
+			subject: strconv.FormatInt(c.ID, 10), startedAt: c.Since})
+	}
+	return out
 }

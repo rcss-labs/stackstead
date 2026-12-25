@@ -170,3 +170,16 @@ func TestInvalidateRecomputes(t *testing.T) {
 		t.Fatalf("alerts after Invalidate = %+v, want a fresh computation", got)
 	}
 }
+
+type fakeNotify []alerts.FailingChannel
+
+func (f fakeNotify) Failing(context.Context) []alerts.FailingChannel { return f }
+
+func TestFailingChannelsAreAlerts(t *testing.T) {
+	r := newRig()
+	r.engine.SetNotify(fakeNotify{{ID: 2, Type: "telegram", Name: "phone", Error: "bot token rejected"}})
+	got := ofKind(r.get(t), alerts.KindNotifyFailing)
+	if len(got) != 1 || got[0].Severity != alerts.SeverityWarning || got[0].Message != `Telegram "phone" failing: bot token rejected` {
+		t.Fatalf("alerts = %+v", got)
+	}
+}

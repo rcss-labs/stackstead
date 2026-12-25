@@ -25,6 +25,8 @@ const (
 	KindBackupFailed       = "backup_failed"
 	KindBackupPartial      = "backup_partial"
 	KindDiskLow            = "disk_low"
+	// KindNotifyFailing is shown on the dashboard and never sent.
+	KindNotifyFailing = "notify_failing"
 )
 
 // Severities, most urgent first.
@@ -81,4 +83,16 @@ type MetricsHealth interface{ Degraded() bool }
 // BackupHealth reports the most recent finished backup run; satisfied by *backup.Runner.
 type BackupHealth interface {
 	LastRun(ctx context.Context) (backup.Run, bool, error)
+}
+
+// FailingChannel is a notification channel whose deliveries fail.
+type FailingChannel struct {
+	ID                int64
+	Type, Name, Error string
+	Since             time.Time
+}
+
+// NotifyHealth lists failing channels; satisfied by *notify.Service.
+type NotifyHealth interface {
+	Failing(ctx context.Context) []FailingChannel
 }
