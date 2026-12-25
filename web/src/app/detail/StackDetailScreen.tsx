@@ -34,16 +34,19 @@ import styles from './StackDetailScreen.module.css';
 import { useDetailLocation } from './useDetailLocation';
 import { useLiveMetrics } from './useLiveMetrics';
 import { useNowSeconds } from './useNowSeconds';
+import { useOverrideCount } from './useOverrideCount';
 import { useStackDetail } from './useStackDetail';
 
 import { FEATURE_COMPOSE_RESTORE, useServer } from '../servers/ServerContext';
 // Lazy: keeps the Dockerfile editor out of the entry chunk.
 const DockerfilePanel = lazy(() => import('./DockerfilePanel').then((m) => ({ default: m.DockerfilePanel })));
+const NotificationsTab = lazy(() => import('./NotificationsTab').then((m) => ({ default: m.NotificationsTab })));
 // README: the split pane is two columns from 760px; keep in step with the 759px rules in the pane modules.
 const wideQuery = mediaQuery('(min-width: 760px)');
 
 export function StackDetailScreen({ name }: { name: string }) {
-  const { live, href: serverHref, api, features } = useServer();
+  const { live, href: serverHref, api, features, local } = useServer();
+  const overrides = useOverrideCount(name, local);
   const { ctl, detail, notFound, loadError, operations, health, compose, composeError, cpuHour, acting, removing } = useStackDetail(name);
   const location = useDetailLocation(name, detail);
   const nowSeconds = useNowSeconds(60_000);
@@ -299,6 +302,7 @@ export function StackDetailScreen({ name }: { name: string }) {
       services: parseError ? [] : detail.services,
       selected: item,
       operationsCount: operations.length,
+      notifications: local ? { overrides: overrides.count } : undefined,
       latest,
       onSelect: (target: DetailItem) =>
         guarded(() => {
@@ -567,6 +571,10 @@ export function StackDetailScreen({ name }: { name: string }) {
               onCancel={ctl.cancelOperation}
               onFinished={ctl.operationFinished}
             />
+          ) : item.kind === 'notifications' ? (
+            <Suspense fallback={<Spinner />}>
+              <NotificationsTab stackName={name} onData={overrides.accept} />
+            </Suspense>
           ) : item.kind === 'none' ? (
             <EmptyState title="No services" description="This stack has no services yet." />
           ) : null}

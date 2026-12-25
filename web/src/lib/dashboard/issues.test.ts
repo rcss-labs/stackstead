@@ -265,3 +265,15 @@ describe('issue ranking and the memory-limit fix', () => {
     expect(exited.primary?.label).toBe('Raise memory limit');
   });
 });
+
+describe('notification alert kinds', () => {
+  const hostAlert = (kind: string) => alert({ kind, stack: undefined, service: undefined, severity: 'warning' });
+
+  it('names low disk and a failing channel and links to where each is fixed', () => {
+    const [disk, notify] = issueCards({ alerts: [hostAlert('disk_low'), hostAlert('notify_failing')], storage: undefined })!;
+    expect(disk.title).toBe('Low disk space');
+    expect(disk.primary).toEqual({ label: 'Review storage', kind: 'navigate', href: '/storage' });
+    expect(notify.title).toBe('Notifications are failing');
+    expect(notify.primary).toEqual({ label: 'Open settings', kind: 'navigate', href: '/settings/notifications' });
+  });
+});

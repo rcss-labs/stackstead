@@ -17,6 +17,9 @@ const baseRoutes: Routes = {
     body: { instanceId: 'i', name: 'Here', slug: 'here', advertisedUrl: '', suggestedUrl: '', version: '0.2.0', token: DECOY_SECRET },
   },
   'GET /api/peers': { body: [] },
+  'GET /api/notifications/channels': { body: [] },
+  'GET /api/notifications/settings': { body: { publicUrl: '' } },
+  'GET /api/notifications/status': { body: { enabled: false, channels: [], incidents: [], recent: [] } },
   'GET /api/settings/metrics-token': { body: { configured: false } },
   'GET /api/settings/github': { body: { configured: true, login: 'octocat' } },
   'GET /api/settings/registries': {
@@ -42,6 +45,7 @@ describe('Settings sections', () => {
     ['system', 'System status'],
     ['updates', 'Software update'],
     ['prometheus', 'Prometheus token'],
+    ['notifications', 'Notifications'],
     ['servers', 'Connected servers'],
     ['registries', 'Registries'],
     ['github', 'GitHub'],

@@ -4,6 +4,7 @@ export type DetailItem =
   | { kind: 'service'; name: string }
   | { kind: 'compose' }
   | { kind: 'operations' }
+  | { kind: 'notifications' }
   | { kind: 'none' };
 
 export type ServiceTab = 'overview' | 'metrics' | 'config' | 'dockerfile' | 'terminal';
@@ -30,6 +31,8 @@ export function resolveDetailLocation(
   detail: Pick<StackDetail, 'services' | 'parseError'> | undefined,
   /** False for a server that cannot serve managed Dockerfiles: a deep link to the tab falls back to Overview. */
   managedDockerfile = true,
+  /** Notification rules are this server's only; a connected server has no such tab. */
+  notifications = true,
 ): DetailLocation {
   if (!detail) return { item: { kind: 'none' }, serviceTab: 'overview', logsRequested: false, logService: undefined, op: undefined };
 
@@ -40,7 +43,8 @@ export function resolveDetailLocation(
   const op = query.get('op') || undefined;
 
   let item: DetailItem;
-  if (detail.parseError) item = missingComposeFile(detail.parseError) || tab === 'operations' ? { kind: 'operations' } : { kind: 'compose' };
+  if (tab === 'notifications' && notifications) item = { kind: 'notifications' };
+  else if (detail.parseError) item = missingComposeFile(detail.parseError) || tab === 'operations' ? { kind: 'operations' } : { kind: 'compose' };
   else if (tab === 'compose') item = { kind: 'compose' };
   else if (tab === 'operations') item = { kind: 'operations' };
   else if (known ?? names[0]) item = { kind: 'service', name: (known ?? names[0])! };
@@ -76,6 +80,8 @@ export function itemHref(name: string, item: DetailItem, serviceTab: ServiceTab 
       return detailHref(name, { tab: 'compose' });
     case 'operations':
       return detailHref(name, { tab: 'operations' });
+    case 'notifications':
+      return detailHref(name, { tab: 'notifications' });
     case 'none':
       return detailHref(name, {});
   }

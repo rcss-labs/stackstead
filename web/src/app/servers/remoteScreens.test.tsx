@@ -139,6 +139,13 @@ describe('screens on a connected server', () => {
     expectNothingLocal();
   });
 
+  it('offers no Notifications tab on a connected server', async () => {
+    mount('/s/mini-02/stacks/web?tab=notifications');
+    expect((await screen.findAllByRole('button', { name: /Operations/ })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
+    expect(fake.calls.some((c) => c.path.includes('notifications'))).toBe(false);
+  });
+
   it('stack detail logs stream from the peer', async () => {
     mount('/s/mini-02/stacks/web?tab=logs');
     await waitFor(() => expect(stream.requests.some((r) => r.path.startsWith(`${BASE}/stacks/web/logs`))).toBe(true));

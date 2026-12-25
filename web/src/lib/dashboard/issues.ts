@@ -56,6 +56,10 @@ function alertTitle(alert: Alert): string {
       return 'Backup failed';
     case 'backup_partial':
       return 'Backup partially failed';
+    case 'disk_low':
+      return 'Low disk space';
+    case 'notify_failing':
+      return 'Notifications are failing';
     default:
       return alert.kind.replace(/_/g, ' ');
   }
@@ -78,6 +82,12 @@ function stackPrimary(alert: Alert, stack: string): IssueAction | undefined {
       return { label: 'Open stack', kind: 'navigate', href: stackHref(stack) };
   }
 }
+
+/** Alerts about the host itself, with the page where each is fixed. */
+const HOST_ACTIONS: Record<string, IssueAction> = {
+  disk_low: { label: 'Review storage', kind: 'navigate', href: '/storage' },
+  notify_failing: { label: 'Open settings', kind: 'navigate', href: '/settings/notifications' },
+};
 
 /** Exit 137 is SIGKILL; with a memory limit set, raising the limit is the likeliest fix. Both facts must be present. */
 function suggestsMemoryLimit(alert: Alert): boolean {
@@ -127,6 +137,8 @@ function alertCard(alert: Alert, index: number): IssueCard {
     const href = containerHref(alert.container);
     card.where = { label: alert.container, href, mono: true };
     card.primary = { label: 'Open container', kind: 'navigate', href };
+  } else {
+    card.primary = HOST_ACTIONS[alert.kind];
   }
   return card;
 }

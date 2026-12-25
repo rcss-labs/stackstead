@@ -290,4 +290,26 @@ describe('build shape', () => {
       for (const file of eagerFiles) expect(read(file), `${file} must not contain ${name} code`).not.toContain(marker);
     }
   });
+
+  it.skipIf(!existsSync(manifestPath))('keeps the notification screens out of the eager entry', () => {
+    const sizes = measure(dist);
+    const lazyFiles = sizes.lazy.map((l: { file: string }) => l.file);
+    const eagerFiles = readdirSync(join(dist, 'assets'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => `assets/${f}`)
+      .filter((f) => !lazyFiles.includes(f));
+    const read = (file: string) => readFileSync(join(dist, file), 'utf8');
+    const tab = lazyFiles.find((f: string) => chunkName(f) === 'NotificationsTab');
+    expect(tab, 'NotificationsTab is a lazy chunk').toBeDefined();
+    const markers = [
+      'Notifications are off. Add a channel in Settings.',
+      'Create a bot with @BotFather',
+      'Could not load the alert rules',
+    ];
+    for (const marker of markers) {
+      expect(lazyFiles.some((f: string) => read(f).includes(marker)), `a lazy chunk carries ${marker}`).toBe(true);
+      for (const file of eagerFiles) expect(read(file), `${file} must not contain ${marker}`).not.toContain(marker);
+    }
+    expect(read(tab as string)).toContain(markers[0]);
+  });
 });
