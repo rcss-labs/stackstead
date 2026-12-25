@@ -250,8 +250,18 @@ func (s *Service) TestChannel(ctx context.Context, req apitypes.NotificationTest
 	err = s.newSender(c).Send(ctx, ev)
 	if req.ChannelID != nil {
 		s.record(*req.ChannelID, ev, ev.At, err)
+		if err == nil && sameDestination(c, old) {
+			s.succeeded(context.WithoutCancel(ctx), old, ev.At)
+		}
 	}
 	return err
+}
+
+// sameDestination reports whether a test of a went where b's messages go.
+func sameDestination(a, b Channel) bool {
+	aConfig, aSecrets, aErr := a.encode()
+	bConfig, bSecrets, bErr := b.encode()
+	return aErr == nil && bErr == nil && aConfig == bConfig && aSecrets == bSecrets
 }
 
 // TelegramChats lists the chats seen by the bot whose token is given, or

@@ -260,15 +260,7 @@ func (s *Service) delivered(ctx context.Context, channel int64, j *job, sendErr 
 		}
 		return
 	}
-	if err := s.store.RecordSuccess(ctx, channel, now); err != nil {
-		s.log.Warn("record delivery", "err", err)
-	}
-	if !c.FailingSince.IsZero() && !c.RelayedAt.IsZero() && !c.RelayedAt.Before(c.FailingSince) {
-		if channels, err := s.enabledChannels(ctx); err == nil {
-			s.tell(healthy(channels, channel), EventChannelRecovered, c,
-				typeName(c.Type)+" \""+c.Name+"\" is delivering again")
-		}
-	}
+	s.succeeded(ctx, c, now)
 	if j.key == "" || (j.ev.Type != EventOpen && j.ev.Type != EventFlapping) {
 		return
 	}
@@ -285,6 +277,20 @@ func (s *Service) delivered(ctx context.Context, channel int64, j *job, sendErr 
 		ev := j.ev
 		ev.Type, ev.At, ev.Silent = EventRecovered, now, true
 		s.disp.enqueue(channel, &job{ev: ev, key: j.key})
+	}
+}
+
+// succeeded ends a failing episode of c and tells the channels that heard
+// about it.
+func (s *Service) succeeded(ctx context.Context, c Channel, now time.Time) {
+	if err := s.store.RecordSuccess(ctx, c.ID, now); err != nil {
+		s.log.Warn("record delivery", "err", err)
+	}
+	if !c.FailingSince.IsZero() && !c.RelayedAt.IsZero() && !c.RelayedAt.Before(c.FailingSince) {
+		if channels, err := s.enabledChannels(ctx); err == nil {
+			s.tell(healthy(channels, c.ID), EventChannelRecovered, c,
+				typeName(c.Type)+" \""+c.Name+"\" is delivering again")
+		}
 	}
 }
 

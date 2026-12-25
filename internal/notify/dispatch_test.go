@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rcss-labs/stackstead/internal/apitypes"
 )
 
 func openFor(n int) Event {
@@ -257,4 +259,32 @@ func TestRecoveryFollowsAnOpenThatWasInFlight(t *testing.T) {
 	close(release)
 	r.settle()
 	want(t, r.box.take(), "1 open disk_low ", "1 recovered disk_low ")
+}
+
+// A test of the saved settings that gets through ends the failing state;
+// a test of other settings says nothing about the saved ones.
+func TestSuccessfulTestEndsTheFailingState(t *testing.T) {
+	r := relayRig(t, 2)
+	ctx := context.Background()
+	failChannel(r, 1)
+	want(t, r.tick(10*time.Minute), "2 channel_failing  ")
+	r.box.setFail(1, nil)
+	id := int64(1)
+	req := apitypes.NotificationTestRequest{ChannelID: &id, Type: TypeTelegram, Config: ChannelConfig{ChatID: "43"}}
+	if err := r.s.TestChannel(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.s.Failing(ctx)) != 1 {
+		t.Fatal("a test of another chat id cleared the failure")
+	}
+	r.box.take()
+	req.Config.ChatID = "42"
+	if err := r.s.TestChannel(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if f := r.s.Failing(ctx); len(f) != 0 {
+		t.Fatalf("still failing after a successful test: %+v", f)
+	}
+	want(t, r.box.take(), "1 test  ", "2 channel_recovered  ")
 }
