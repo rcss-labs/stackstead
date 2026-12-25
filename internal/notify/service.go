@@ -281,7 +281,7 @@ func (s *Service) delivered(ctx context.Context, channel int64, j *job, sendErr 
 		return
 	}
 	// The problem ended while this was being sent.
-	if j.ev.Type == EventOpen && !j.cancelled() {
+	if j.ev.Type == EventOpen && j.cancelled() && j.recovered {
 		ev := j.ev
 		ev.Type, ev.At, ev.Silent = EventRecovered, now, true
 		s.disp.enqueue(channel, &job{ev: ev, key: j.key})

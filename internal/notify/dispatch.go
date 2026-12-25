@@ -23,6 +23,9 @@ type job struct {
 	ev     Event
 	key    string        // incident key; "" for events outside an incident
 	cancel chan struct{} // closed when the message is no longer wanted
+	// recovered is set before cancel is closed when the problem ended by
+	// itself, rather than being muted, stopped or removed.
+	recovered bool
 }
 
 func (j *job) cancelled() bool {
@@ -152,12 +155,15 @@ func (d *dispatcher) deliver(ctx context.Context, channel int64, j *job) {
 }
 
 // purge drops the not yet delivered announcements of a problem that ended.
-func (d *dispatcher) purge(key string) {
+// recovered says it ended by itself: a message that still gets through is then
+// followed by a recovery.
+func (d *dispatcher) purge(key string, recovered bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, w := range d.workers {
 		w.queue = slices.DeleteFunc(w.queue, func(j *job) bool { return j.announces(key) })
 		if j := w.current; j != nil && j.announces(key) && !j.cancelled() {
+			j.recovered = recovered
 			close(j.cancel)
 		}
 	}

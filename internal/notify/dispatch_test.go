@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -229,4 +230,31 @@ func TestDeliveryAcceptedDuringShutdownIsNotRepeated(t *testing.T) {
 	if open, err := r.store.Unnotified(context.Background()); err != nil || len(open) != 0 {
 		t.Fatalf("unannounced after an accepted delivery: %v %v", open, err)
 	}
+}
+
+// The problem ends while its message is on the wire. The receiver did get the
+// open, so it must also hear the recovery.
+func TestRecoveryFollowsAnOpenThatWasInFlight(t *testing.T) {
+	r := newRig(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	r.s.newSender = func(c Channel) Sender {
+		return sendFunc(func(ctx context.Context, ev Event) error {
+			if ev.Type == EventOpen {
+				once.Do(func() { close(started) })
+				<-release
+			}
+			return boxSender{r.box, c.ID}.Send(ctx, ev)
+		})
+	}
+	r.alerts.set(alert("disk_low", "", ""))
+	r.s.cycle(context.Background())
+	<-started
+	r.alerts.set()
+	r.s.cycle(context.Background())
+	r.clock.Advance(2 * time.Minute)
+	r.s.cycle(context.Background())
+	close(release)
+	r.settle()
+	want(t, r.box.take(), "1 open disk_low ", "1 recovered disk_low ")
 }

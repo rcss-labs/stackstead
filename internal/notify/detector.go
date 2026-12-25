@@ -153,9 +153,12 @@ func (s *Service) stepLocked(ctx context.Context, inc Incident, known, active bo
 	if gone {
 		delete(s.incidents, key)
 		delete(s.sentAt, key)
-		s.disp.purge(key)
 	} else {
 		s.incidents[key] = next
+	}
+	recovered := slices.ContainsFunc(transitions, func(t Transition) bool { return t.Type == EventRecovered })
+	if gone || recovered {
+		s.disp.purge(key, recovered)
 	}
 	for _, t := range transitions {
 		ev := s.incidentEvent(ctx, next, t, rule)
@@ -163,7 +166,6 @@ func (s *Service) stepLocked(ctx context.Context, inc Incident, known, active bo
 			s.announce(ctx, key, ev)
 			continue
 		}
-		s.disp.purge(key)
 		for _, id := range recipients {
 			s.disp.enqueue(id, &job{ev: ev, key: key})
 		}
@@ -271,7 +273,7 @@ func (s *Service) dropIncidentLocked(ctx context.Context, key string) {
 	}
 	delete(s.incidents, key)
 	delete(s.sentAt, key)
-	s.disp.purge(key)
+	s.disp.purge(key, false)
 }
 
 // opCount collapses repeated failures of one stack and action.
@@ -388,7 +390,7 @@ func (s *Service) silenceStopped(ctx context.Context, stack, service string) {
 			return
 		}
 		s.incidents[key] = inc
-		s.disp.purge(key)
+		s.disp.purge(key, false)
 	})
 	s.deps.Alerts.Invalidate()
 }
