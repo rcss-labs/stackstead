@@ -113,7 +113,8 @@ func TestDBCheckJSON(t *testing.T) {
 	if got.Counts["users"] != 1 {
 		t.Errorf("users count = %d, want 1 (%v)", got.Counts["users"], got.Counts)
 	}
-	for _, k := range []string{"sessions", "stacks", "metric_samples", "settings"} {
+	for _, k := range []string{"sessions", "stacks", "metric_samples", "settings",
+		"notify_channels", "notify_rules", "notify_incidents", "notify_incident_channels"} {
 		if _, ok := got.Counts[k]; !ok {
 			t.Errorf("counts lack %q", k)
 		}

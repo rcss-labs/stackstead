@@ -397,3 +397,51 @@ func TestCollectDBStripsSecrets(t *testing.T) {
 		t.Fatal("stripping the snapshot changed the live database")
 	}
 }
+
+// A restored host must not message anyone: its channels come back without
+// secrets and disabled, and the old host's incidents are gone.
+func TestCollectDBStripsNotificationChannels(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(filepath.Join(t.TempDir(), "live.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO notify_channels (id, name, type, enabled, min_severity, config, secrets, created_at)
+			VALUES (1, 'phone', 'telegram', 1, 'info', '{}', '{"botToken":"123:FAKE-never-archived"}', 0)`,
+		`INSERT INTO notify_incidents (key, kind, severity, message, state, active, first_seen, changed_at)
+			VALUES ('k', 'unhealthy', 'danger', 'm', 'open', 1, 0, 0)`,
+		`INSERT INTO notify_incident_channels (incident_key, channel_id) VALUES ('k', 1)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path, cleanup, err := CollectDB(ctx, db, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	raw, err := os.ReadFile(path)
+	if err != nil || bytes.Contains(raw, []byte("FAKE-never-archived")) {
+		t.Fatalf("the token is in the snapshot (%v)", err)
+	}
+	snap, err := store.OpenExisting(path, store.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snap.Close()
+	var enabled, incidents int
+	var secrets string
+	if err := snap.QueryRow(`SELECT enabled, secrets, (SELECT COUNT(*) FROM notify_incidents)
+		FROM notify_channels WHERE id = 1`).Scan(&enabled, &secrets, &incidents); err != nil {
+		t.Fatal(err)
+	}
+	if enabled != 0 || secrets != "{}" || incidents != 0 {
+		t.Fatalf("enabled %d secrets %q incidents %d", enabled, secrets, incidents)
+	}
+	if !strings.Contains(noteCredentialsStripped, "notification channel") {
+		t.Errorf("note = %q", noteCredentialsStripped)
+	}
+}

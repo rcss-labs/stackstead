@@ -31,6 +31,7 @@ import (
 	"github.com/rcss-labs/stackstead/internal/images/github"
 	"github.com/rcss-labs/stackstead/internal/lockfile"
 	"github.com/rcss-labs/stackstead/internal/metrics"
+	"github.com/rcss-labs/stackstead/internal/notify"
 	"github.com/rcss-labs/stackstead/internal/peers"
 	"github.com/rcss-labs/stackstead/internal/registry"
 	"github.com/rcss-labs/stackstead/internal/stacks"
@@ -414,6 +415,25 @@ func runServer(ctx context.Context, env *Env, args []string, restart *atomic.Boo
 	})
 	alertsEngine := alerts.NewEngine(stackSvc, cache, collector, cache, sampler, time.Now, backupRunner)
 	alertsEngine.SetInspector(dockerEngine)
+	notifier := notify.New(notify.Deps{
+		Store: notify.NewStore(db), Alerts: alertsEngine, Connected: cache.Connected,
+		RestartCounts: collector.RestartCounts, Events: cache.SubscribeEvents,
+		StackExists: func(ctx context.Context, name string) bool {
+			_, err := stackRegistry.Get(ctx, name)
+			return err == nil
+		},
+		Version: version.Get().Version, Now: time.Now, Logger: logger,
+	})
+	// The dashboard and the notifications share one set of thresholds.
+	alertsEngine.SetThresholds(notifier)
+	alertsEngine.SetNotify(notifier)
+	alertsEngine.SetDisk(&host.DiskWatcher{
+		Paths: []string{cfg.StacksDir, cfg.DataDir}, Docker: dockerEngine, Statfs: host.OSStatfs{},
+		Device: host.OSDevice, Connected: cache.Connected, Now: time.Now, Logger: logger,
+	})
+	ops.OnFinish(notifier.OperationFinished)
+	stackSvc.OnRemove(notifier.RemoveStack)
+	bg.add(notifier.Run)
 
 	if !web.Built() {
 		logger.Warn("web UI not built; serving placeholder page (run make ui)")
@@ -452,6 +472,7 @@ func runServer(ctx context.Context, env *Env, args []string, restart *atomic.Boo
 			Host:             collector,
 			Interfaces:       host.InterfaceLister{ProcRoot: "/proc", GOOS: runtime.GOOS},
 			Alerts:           alertsEngine,
+			Notify:           notifier,
 			Summary:          api.SummarySources{Store: metricsStore, Sampler: sampler},
 			DiskForecast:     metrics.DiskForecaster{Store: metricsStore, Retention: cfg.MetricsRetention, Now: time.Now},
 			History:          hist,
