@@ -339,7 +339,7 @@ func (s *Service) Status(ctx context.Context) (apitypes.NotificationStatus, erro
 		return out, err
 	}
 	for _, i := range incidents {
-		if i.State == StateClosed {
+		if i.State == StateClosed || i.State == StateStopped {
 			continue
 		}
 		out.Incidents = append(out.Incidents, apitypes.NotificationIncident{

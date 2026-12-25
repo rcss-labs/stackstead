@@ -295,3 +295,32 @@ func TestRunEvaluatesOnEnableTickAndEvent(t *testing.T) {
 	r.clock.Advance(2 * time.Second)
 	r.eventually("woken evaluation", func() bool { return r.alerts.count() == 3 })
 }
+
+// The 24 h restart count outlives a stop, and restart_loop has no grace: the
+// stopped stack must still say nothing, now or when the count drops.
+func TestStopOfACrashLoopingStackSendsNothing(t *testing.T) {
+	r := newRig(t)
+	loop := alert("restart_loop", "media", "app")
+	r.alerts.set(loop)
+	want(t, r.tick(0), "1 open restart_loop media/app")
+	r.s.handleOperation(context.Background(), stacks.Operation{Stack: "media", Action: "stop", State: stacks.OpSucceeded})
+	want(t, r.tick(time.Minute))
+	r2 := restarted(t, r)
+	r2.alerts.set(loop)
+	want(t, r2.tick(time.Hour))
+	r2.alerts.set()
+	want(t, r2.tick(time.Minute))
+	want(t, r2.tick(time.Hour))
+	r2.alerts.set(loop) // a new loop is news again
+	want(t, r2.tick(time.Hour), "1 open restart_loop media/app")
+}
+
+// Stopped and started again between two checks: it must be able to alert.
+func TestUpAfterStopCanAlertAgain(t *testing.T) {
+	r := openRig(t)
+	ctx := context.Background()
+	r.s.handleOperation(ctx, stacks.Operation{Stack: "media", Action: "stop", State: stacks.OpSucceeded})
+	r.s.handleOperation(ctx, stacks.Operation{Stack: "media", Action: "up", State: stacks.OpSucceeded})
+	want(t, r.tick(time.Minute))
+	want(t, r.tick(2*time.Minute), "1 open unhealthy media/app")
+}

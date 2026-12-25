@@ -3,7 +3,8 @@ package notify
 import "time"
 
 // State of an incident: pending -> open -> clearing -> closed, with muted for
-// one that changes too often.
+// one that changes too often, and stopped for one whose stack was stopped on
+// purpose.
 type State string
 
 const (
@@ -12,6 +13,8 @@ const (
 	StateClearing State = "clearing"
 	StateMuted    State = "muted"
 	StateClosed   State = "closed" // kept only while its changes still count towards flapping
+	// StateStopped says nothing until the problem has gone once.
+	StateStopped State = "stopped"
 )
 
 // Event types.
@@ -101,6 +104,10 @@ func Step(inc Incident, active bool, rule Effective, now time.Time) (Incident, [
 
 	inc.Active = active
 	switch inc.State {
+	case StateStopped:
+		if !active {
+			inc.State = StateClosed
+		}
 	case "", StateClosed:
 		if !active {
 			inc.State = StateClosed

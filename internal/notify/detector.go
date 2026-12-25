@@ -292,8 +292,11 @@ func (s *Service) handleOperation(ctx context.Context, op stacks.Operation) {
 	}
 	switch op.State {
 	case stacks.OpSucceeded:
-		if op.Action == "stop" || op.Action == "down" || op.Action == "remove" {
-			s.closeSilently(ctx, op.Stack, op.Service)
+		switch op.Action {
+		case "stop", "down", "remove":
+			s.silenceStopped(ctx, op.Stack, op.Service)
+		case "up", "start", "restart", "update", "rollback":
+			s.resumeStarted(ctx, op.Stack, op.Service)
 		}
 		return
 	case stacks.OpFailed, stacks.OpTimedOut:
@@ -355,20 +358,51 @@ func (s *Service) handleOperation(ctx context.Context, op stacks.Operation) {
 	})
 }
 
-// closeSilently forgets the container problems of a stack (or one service)
-// that was stopped on purpose.
-func (s *Service) closeSilently(ctx context.Context, stack, service string) {
-	s.book.Lock()
-	defer s.book.Unlock()
+// eachStopped visits the container incidents of a stack, or of one service.
+// The caller holds book.
+func (s *Service) eachStopped(ctx context.Context, stack, service string, visit func(string, Incident)) {
 	if err := s.loadIncidentsLocked(ctx); err != nil {
 		s.log.Warn("read notification incidents", "err", err)
 		return
 	}
 	for key, inc := range s.incidents {
 		if inc.Stack == stack && containerDerived(inc.Kind) && (service == "" || inc.Service == service) {
-			s.dropIncidentLocked(ctx, key)
+			visit(key, inc)
 		}
 	}
+}
+
+// silenceStopped quietens the container problems of a stack that was stopped
+// on purpose. The incidents are kept rather than deleted: a restart loop is
+// still reported for a stopped container, and must not count as new.
+func (s *Service) silenceStopped(ctx context.Context, stack, service string) {
+	s.book.Lock()
+	defer s.book.Unlock()
+	s.eachStopped(ctx, stack, service, func(key string, inc Incident) {
+		if inc.State == StateClosed {
+			return
+		}
+		inc.State = StateStopped
+		if err := s.store.SaveIncident(ctx, inc); err != nil {
+			s.log.Warn("save notification incident", "err", err)
+			return
+		}
+		s.incidents[key] = inc
+		s.disp.purge(key)
+	})
+	s.deps.Alerts.Invalidate()
+}
+
+// resumeStarted lets a started stack report ill health afresh. Restart loops
+// stay quiet until the count of the old containers drops.
+func (s *Service) resumeStarted(ctx context.Context, stack, service string) {
+	s.book.Lock()
+	defer s.book.Unlock()
+	s.eachStopped(ctx, stack, service, func(key string, inc Incident) {
+		if inc.State == StateStopped && inc.Kind == KindUnhealthy {
+			s.dropIncidentLocked(ctx, key)
+		}
+	})
 }
 
 // relay tells the healthy channels about one that has been failing.
