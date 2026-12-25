@@ -764,3 +764,26 @@ func TestCredentialHelperFailureRecreatesNothing(t *testing.T) {
 		t.Errorf("rollback tag = %q, want it where it was", got)
 	}
 }
+
+// The UI diffs content against the current file and sends hash on to update.
+func TestPreviewReturnsTheEditedFileAndTheCurrentHash(t *testing.T) {
+	e := newEnv(t)
+	hash := tagChange(t, e, "healthy")
+	current := e.file(t, "s")
+	content, got, err := e.svc.Preview(context.Background(), tagRequest(hash))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(current, "web:1.0", "web:1.1", 1); string(content) != want {
+		t.Errorf("content = %q, want %q", content, want)
+	}
+	if got != composefile.Hash([]byte(current)) {
+		t.Errorf("hash = %q is not the current file's", got)
+	}
+	if e.file(t, "s") != current {
+		t.Error("preview wrote the file")
+	}
+	if len(e.composeCalls()) != 0 {
+		t.Errorf("preview ran %v", e.composeCalls())
+	}
+}
