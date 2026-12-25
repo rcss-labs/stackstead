@@ -183,14 +183,7 @@ func (c *Client) Push(ctx context.Context, ref string, auth RegistryAuth, out fu
 			}
 		}
 		if m.Status != "" && out != nil {
-			line := m.Status
-			if m.Progress != "" {
-				line += " " + m.Progress
-			}
-			if m.ID != "" {
-				line = m.ID + ": " + line
-			}
-			out(line)
+			out(m.statusLine())
 		}
 		return nil
 	})

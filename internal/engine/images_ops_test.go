@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -294,5 +295,25 @@ func TestPushWithoutDigestFails(t *testing.T) {
 	digest, err := c.Push(context.Background(), "h/o/img:1", RegistryAuth{}, nil)
 	if err == nil || digest != "" {
 		t.Fatalf("digest=%q err=%v", digest, err)
+	}
+}
+
+// Docker 29 no longer sends the "progress" text, only progressDetail.
+func TestPullProgressFromDetail(t *testing.T) {
+	sock := serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"status":"Downloading","progressDetail":{"current":10,"total":40},"id":"a"}
+{"status":"Extracting","progressDetail":{"current":3,"units":"s"},"id":"a"}
+{"status":"Waiting","progressDetail":{"current":1,"total":2,"hidecounts":true},"id":"a"}
+{"status":"Downloading","progress":"[=> ]","progressDetail":{"current":10,"total":40},"id":"b"}
+{"status":"Pull complete","progressDetail":{},"id":"a"}
+`)
+	}))
+	var lines []string
+	if err := New(sock, time.Second).PullImage(ctx(t), "img:1", func(l string) { lines = append(lines, l) }); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"a: Downloading 10/40 bytes", "a: Extracting 3 s", "a: Waiting", "b: Downloading [=> ]", "a: Pull complete"}
+	if !reflect.DeepEqual(lines, want) {
+		t.Fatalf("lines %q", lines)
 	}
 }

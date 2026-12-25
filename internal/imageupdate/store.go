@@ -330,7 +330,7 @@ func (s *Store) History(ctx context.Context, stack string, limit int) ([]Run, er
 		var started int64
 		var ended sql.NullInt64
 		if err := rows.Scan(&r.ID, &r.OpID, &r.Stack, &r.Action, &started, &ended, &r.Result, &r.AutoRollback); err != nil {
-			rows.Close()
+			rows.Close() //nolint:sqlclosecheck // must close before the items are read, not on return
 			return nil, fmt.Errorf("list update runs: %w", err)
 		}
 		r.StartedAt = fromUnix(started)
@@ -385,7 +385,7 @@ func (s *Store) MarkInterrupted(ctx context.Context, at time.Time) error {
 // DeleteStack drops everything kept about a stack.
 func (s *Store) DeleteStack(ctx context.Context, stack string) error {
 	for _, table := range []string{"update_policies", "rollback_images", "update_runs"} {
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE stack = ?`, stack); err != nil {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE stack = ?`, stack); err != nil { //nolint:gosec // fixed table names
 			return fmt.Errorf("forget stack %q in %s: %w", stack, table, err)
 		}
 	}
@@ -421,7 +421,7 @@ func (s *Store) Interval(ctx context.Context) (time.Duration, error) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || !validInterval(n) {
-		return DefaultInterval, nil
+		return DefaultInterval, nil //nolint:nilerr // an unreadable setting means the default
 	}
 	return time.Duration(n) * time.Second, nil
 }
@@ -438,7 +438,7 @@ func (s *Store) LastRun(ctx context.Context) (time.Time, error) {
 	}
 	n, err := strconv.ParseInt(v, 10, 64)
 	if err != nil {
-		return time.Time{}, nil
+		return time.Time{}, nil //nolint:nilerr // an unreadable time means never
 	}
 	return fromUnix(n), nil
 }

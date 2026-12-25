@@ -182,7 +182,7 @@ func (s *Service) checkGroup(ctx context.Context, g *group, platform string, tag
 	}
 	fail := func(err error) error {
 		if ctx.Err() != nil {
-			return nil // a cancelled check is not the registry's failure
+			return nil //nolint:nilerr // a cancelled check is not the registry's failure
 		}
 		kind, msg := classify(g.ref, err)
 		return s.cfg.Store.SaveCheckError(ctx, name, platform, kind, msg, now)
@@ -222,7 +222,7 @@ func (s *Service) checkGroup(ctx context.Context, g *group, platform string, tag
 		}
 	}
 	if ctx.Err() != nil {
-		return nil
+		return nil //nolint:nilerr // a cancelled check records nothing
 	}
 	return s.cfg.Store.SaveCheck(ctx, next)
 }

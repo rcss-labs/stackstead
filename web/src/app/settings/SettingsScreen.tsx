@@ -7,11 +7,13 @@ import { Button } from '../components/Button';
 import { PanelLabel } from '../components/PanelLabel';
 import { Segmented } from '../components/Segmented';
 import { useStore } from '../hooks/useStore';
+import { AlertRulesCard } from './AlertRulesCard';
 import { BackupSummaryCard } from './BackupSummaryCard';
 import { ConnectedServersCard } from './ConnectedServersCard';
 import { GitHubCard } from './GitHubCard';
 import { ImageDefaultsCard } from './ImageDefaultsCard';
 import { MetricsTokenCard } from './MetricsTokenCard';
+import { NotificationsCard } from './NotificationsCard';
 import { PasswordForm } from './PasswordForm';
 import { RegistriesCard } from './RegistriesCard';
 import { SettingsCard } from './SettingsCard';
@@ -24,6 +26,7 @@ export const SECTIONS = [
   { id: 'system', label: 'System' },
   { id: 'updates', label: 'Updates' },
   { id: 'prometheus', label: 'Prometheus' },
+  { id: 'notifications', label: 'Notifications' },
   { id: 'servers', label: 'Connected servers' },
   { id: 'registries', label: 'Registries' },
   { id: 'github', label: 'GitHub' },
@@ -106,6 +109,13 @@ function SectionBody({ section }: { section: SectionId }) {
       return <UpdateCard />;
     case 'prometheus':
       return <MetricsTokenCard />;
+    case 'notifications':
+      return (
+        <>
+          <NotificationsCard />
+          <AlertRulesCard />
+        </>
+      );
     case 'servers':
       return <ConnectedServersCard />;
     case 'registries':

@@ -100,7 +100,7 @@ func TestEvaluate(t *testing.T) {
 			restarts:   map[string]int{"x1": 5},
 			connected:  true,
 			want: []alerts.Alert{{Kind: "restart_loop", Severity: "warning", Container: "other-x-1",
-				Message: "other-x-1 restarted 5 times in 24h"}},
+				Message: "other-x-1 restarted 5 times in 24h", Restarts: 5}},
 		},
 		{
 			name:    "exited one-off container is ignored",
@@ -140,7 +140,7 @@ func TestEvaluate(t *testing.T) {
 			restarts:   map[string]int{"c1": 3},
 			connected:  true,
 			want: []alerts.Alert{{Kind: "restart_loop", Severity: "warning", Stack: "s", Service: "web", Container: "s-web-1",
-				Message: "web restarted 3 times in 24h"}},
+				Message: "web restarted 3 times in 24h", Restarts: 3}},
 		},
 		{
 			name:       "two restarts is not a loop",

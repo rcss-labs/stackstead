@@ -15,6 +15,7 @@ import (
 	"github.com/rcss-labs/stackstead/internal/actionlog"
 	"github.com/rcss-labs/stackstead/internal/apitypes"
 	"github.com/rcss-labs/stackstead/internal/auth"
+	"github.com/rcss-labs/stackstead/internal/notify"
 	"github.com/rcss-labs/stackstead/internal/peers"
 	"github.com/rcss-labs/stackstead/internal/storage"
 )
@@ -100,6 +101,9 @@ type Options struct {
 	Registries RegistriesAPI
 	// Backups backs the /api/backups routes; nil disables them.
 	Backups BackupAPI
+	// Notify backs the /api/notifications routes and the per-stack rules; nil
+	// disables them.
+	Notify *notify.Service
 	// HostRestore and RestoreOps back the /api/setup/restore routes, which
 	// exist only when both are set. Restart is called once a whole-host
 	// restore has been staged; serve re-executes the server from it.
@@ -130,6 +134,9 @@ type server struct {
 	// containerCache is the 2 s cache of /api/containers.
 	containerCache flightCache[[]apitypes.ContainerRow]
 	networkCache   flightCache[[]apitypes.Network]
+
+	// notifyLimit paces the notification test and chat routes per session.
+	notifyLimit sessionPacer
 
 	// restore is the one whole-host restore this server may run.
 	restore restoreState
@@ -201,6 +208,9 @@ func New(opts Options) http.Handler {
 	}
 	if opts.Backups != nil {
 		s.registerBackupRoutes(mux)
+	}
+	if opts.Notify != nil {
+		s.registerNotificationRoutes(mux)
 	}
 	if opts.HostRestore != nil && opts.RestoreOps != nil {
 		s.registerSetupRestoreRoutes(mux)

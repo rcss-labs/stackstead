@@ -1,0 +1,19 @@
+{
+  "VolumeUsage": {
+    "ActiveCount": 1,
+    "TotalCount": 2,
+    "TotalSize": 50,
+    "Items": [
+      {
+        "Name": "vol",
+        "UsageData": {
+          "Size": 30,
+          "RefCount": 0
+        }
+      },
+      {
+        "Name": "unknown"
+      }
+    ]
+  }
+}

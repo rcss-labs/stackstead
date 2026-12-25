@@ -13,9 +13,9 @@ export type DetailLocationState = DetailLocation & {
 export function useDetailLocation(name: string, detail: StackDetail | undefined): DetailLocationState {
   const [query] = useSearchParams();
   const navigate = useNavigate();
-  const { href, features } = useServer();
+  const { href, features, local } = useServer();
   const managedDockerfile = features.includes(FEATURE_MANAGED_DOCKERFILE);
-  const location = useMemo(() => resolveDetailLocation(query, detail, managedDockerfile), [query, detail, managedDockerfile]);
+  const location = useMemo(() => resolveDetailLocation(query, detail, managedDockerfile, local), [query, detail, managedDockerfile, local]);
   const go = useCallback((href: string) => void navigate(href), [navigate]);
   const hrefFor = useCallback((item: DetailItem, tab?: ServiceTab) => href(itemHref(name, item, tab)), [name, href]);
   return { ...location, go, hrefFor };

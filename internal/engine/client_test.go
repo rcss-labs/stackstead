@@ -464,8 +464,12 @@ func TestCallerCancelIsNotUnavailable(t *testing.T) {
 
 func TestVersionNegotiation(t *testing.T) {
 	cases := []struct{ header, wantPrefix string }{
-		{"1.51", "/v1.47/"},
+		{"1.41", "/v1.41/"},
 		{"1.43", "/v1.43/"},
+		{"1.47", "/v1.47/"},
+		{"1.54", "/v1.54/"},
+		{"1.57", "/v1.57/"},
+		{"1.60", "/v1.57/"}, // a future engine is capped
 		{"", "/v1.41/"},
 	}
 	for _, tc := range cases {
@@ -953,5 +957,15 @@ func TestInspectContainerNotFound(t *testing.T) {
 	_, err := New(sock, time.Second).InspectContainer(ctx(t), "nope")
 	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestInfoReadsDockerRootDir(t *testing.T) {
+	var info Info
+	if err := json.Unmarshal([]byte(`{"NCPU":2,"MemTotal":5,"DockerRootDir":"/var/lib/docker"}`), &info); err != nil {
+		t.Fatal(err)
+	}
+	if info.DockerRootDir != "/var/lib/docker" {
+		t.Fatalf("DockerRootDir = %q", info.DockerRootDir)
 	}
 }

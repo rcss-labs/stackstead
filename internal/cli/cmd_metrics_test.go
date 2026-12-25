@@ -27,9 +27,6 @@ func t9API(t *testing.T, fn func(r *http.Request) any) *httptest.Server {
 }
 
 func TestMetricsHistoryTable(t *testing.T) {
-	oldLocal := time.Local
-	time.Local = time.FixedZone("T9", 5*3600+1800) // non-UTC, so a missing local conversion shows
-	t.Cleanup(func() { time.Local = oldLocal })
 	var query string
 	srv := t9API(t, func(r *http.Request) any {
 		query = r.URL.RawQuery

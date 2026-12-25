@@ -204,11 +204,11 @@ func (s *Service) revertFile(ctx context.Context, r *run, st *step) (bool, error
 	}
 	file, err := composefile.Parse(data)
 	if err != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // edited since the update: never overwritten
 	}
 	current, err := file.Service(st.service)
 	if err != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // edited since the update: never overwritten
 	}
 	switch current.Config.Image {
 	case st.prevImage:

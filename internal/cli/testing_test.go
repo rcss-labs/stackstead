@@ -2,10 +2,19 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"sync"
 	"testing"
 	"time"
 )
+
+// TestMain sets a non-UTC local zone, so a missing local conversion shows. It is set once, before
+// any goroutine exists: an HTTP transport goroutine can still call time.Now after its test ends, so
+// swapping time.Local per test is a data race.
+func TestMain(m *testing.M) {
+	time.Local = time.FixedZone("T9", 5*3600+1800)
+	os.Exit(m.Run())
+}
 
 // syncBuffer is a bytes.Buffer safe for a server goroutine writing logs
 // while the test reads them.

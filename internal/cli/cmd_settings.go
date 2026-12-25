@@ -68,6 +68,7 @@ func settingsCommand() *Command {
 					},
 				},
 			},
+			notificationsCommand(),
 			passwordCommand(),
 		},
 	}

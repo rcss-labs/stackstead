@@ -34,8 +34,8 @@ func TestContainerTransitionsMigrationFromVersion5(t *testing.T) {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 11 || store.SupportedSchema() != 11 {
-		t.Fatalf("schema = %d supported = %d, want 11", version, store.SupportedSchema())
+	if version != 12 || store.SupportedSchema() != 12 {
+		t.Fatalf("schema = %d supported = %d, want 12", version, store.SupportedSchema())
 	}
 	if n := count(t, db, "users"); n != 1 {
 		t.Fatal("migration lost users")

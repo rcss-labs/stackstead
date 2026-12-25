@@ -438,4 +438,4 @@ func (s *Service) platform(ctx context.Context) string {
 	return "linux/" + runtime.GOARCH
 }
 
-func random() float64 { return rand.Float64() }
+func random() float64 { return rand.Float64() } //nolint:gosec // spreads check times, not a secret

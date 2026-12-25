@@ -26,6 +26,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidUpdate(previous: ErrorBoundaryProps) {
+    // oxlint-disable-next-line react/no-did-update-set-state -- guarded reset when resetKey changes
     if (this.state.failed && previous.resetKey !== this.props.resetKey) this.setState({ failed: false });
   }
 

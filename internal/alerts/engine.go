@@ -27,11 +27,16 @@ type Engine struct {
 	inspector  ContainerInspector // nil: alerts carry no exit code or memory limit
 	now        func() time.Time
 
+	notify     NotifyHealth // nil: no notify_failing alerts
+	disk       DiskSource   // nil: no disk_low alerts
+	thresholds Thresholds   // nil: built-in defaults
+
 	mu       sync.Mutex
 	cached   []Alert
 	expires  time.Time
 	inflight *flight
 	seen     map[string]seenEntry // alert key -> first observation
+	diskLow  map[string]bool      // alert keys of filesystems currently low
 }
 
 type seenEntry struct {
@@ -50,7 +55,7 @@ type flight struct {
 }
 
 func NewEngine(st StackDetails, cs ContainerSource, rc RestartCounts, conn Connectivity, mh MetricsHealth, now func() time.Time, bh BackupHealth) *Engine {
-	return &Engine{stacks: st, containers: cs, restarts: rc, conn: conn, metrics: mh, backups: bh, now: now, seen: map[string]seenEntry{}}
+	return &Engine{stacks: st, containers: cs, restarts: rc, conn: conn, metrics: mh, backups: bh, now: now, seen: map[string]seenEntry{}, diskLow: map[string]bool{}}
 }
 
 // SetInspector enables exit code and memory limit details on exited and
@@ -58,6 +63,15 @@ func NewEngine(st StackDetails, cs ContainerSource, rc RestartCounts, conn Conne
 func (e *Engine) SetInspector(in ContainerInspector) {
 	e.mu.Lock()
 	e.inspector = in
+	e.mu.Unlock()
+}
+
+// Invalidate drops the cached result, so a changed rule shows at the next call.
+// A computation already running answers its own callers only.
+func (e *Engine) Invalidate() {
+	e.mu.Lock()
+	e.cached = nil
+	e.inflight = nil
 	e.mu.Unlock()
 }
 
@@ -99,9 +113,11 @@ func (e *Engine) Alerts(ctx context.Context) (out []Alert, err error) {
 			out, err = nil, f.err
 		}
 		e.mu.Lock()
-		e.inflight = nil
-		if f.err == nil {
-			e.cached, e.expires = f.alerts, e.now().Add(cacheTTL)
+		if e.inflight == f { // otherwise Invalidate made this result outdated
+			e.inflight = nil
+			if f.err == nil {
+				e.cached, e.expires = f.alerts, e.now().Add(cacheTTL)
+			}
 		}
 		e.mu.Unlock()
 		close(f.done)
@@ -126,15 +142,21 @@ func (e *Engine) compute(ctx context.Context) ([]Alert, error) {
 	if e.restarts != nil {
 		restarts = e.restarts.RestartCounts()
 	}
-	items := evaluate(details, containers, restarts, e.conn.Connected(), e.metrics.Degraded())
+	threshold := defaultRestartThreshold
+	if e.thresholds != nil {
+		threshold = e.thresholds.RestartLoop
+	}
+	items := evaluate(details, containers, restarts, e.conn.Connected(), e.metrics.Degraded(), threshold)
 	items = append(items, e.backupAlerts(ctx)...)
+	items = append(items, e.diskAlerts(ctx)...)
+	items = append(items, e.notifyAlerts(ctx)...)
 
 	now := e.now()
 	e.mu.Lock()
 	current := make(map[string]seenEntry, len(items))
 	out := make([]Alert, len(items))
 	for i, it := range items {
-		k := it.key()
+		k := it.alert().Key()
 		since := now
 		if old, ok := e.seen[k]; ok {
 			since = old.since
@@ -143,7 +165,7 @@ func (e *Engine) compute(ctx context.Context) ([]Alert, error) {
 			since = it.startedAt
 		}
 		current[k] = seenEntry{since, it.fromContainer}
-		out[i] = it.Alert
+		out[i] = it.alert()
 		out[i].Since = since
 	}
 	if contErr != nil {

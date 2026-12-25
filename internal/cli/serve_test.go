@@ -428,6 +428,9 @@ func TestServeRestartShutsDownThenReexecs(t *testing.T) {
 	if opts.Restart == nil || opts.HostRestore == nil || opts.RestoreOps == nil {
 		t.Fatal("serve does not wire the setup restore API")
 	}
+	if opts.Notify == nil {
+		t.Fatal("serve does not wire notifications")
+	}
 	opts.Restart()
 	select {
 	case err := <-done:

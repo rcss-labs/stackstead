@@ -230,7 +230,7 @@ func CollectNetworks(ctx context.Context, eng Engine) ([]byte, int, error) {
 // secret another system accepts, so a leaked archive (or a clone restored from
 // one) cannot write to the original's bucket, call its peers or push to its
 // registries. They are entered again after a restore.
-const noteCredentialsStripped = "S3 secret key, GitHub token, peer and registry credentials are never archived; enter them again after a restore"
+const noteCredentialsStripped = "S3 secret key, GitHub token, peer, registry and notification channel credentials are never archived; enter them again after a restore. Notification channels come back disabled"
 
 // CollectDB writes a consistent snapshot of the database into a fresh
 // directory under tmpDir and returns the snapshot path. cleanup removes it.
@@ -274,6 +274,10 @@ func stripCredentials(ctx context.Context, raw, dest string) error {
 		{`DELETE FROM settings WHERE key IN (?, ?)`, []any{settingS3SecretKey, images.SettingGitHubToken}},
 		{`UPDATE peers SET out_credential = ''`, nil},
 		{`UPDATE registries SET secrets = '{}'`, nil},
+		// A restored host must stay silent until its operator re-enables it,
+		// and must not report the recovery of the old host's problems.
+		{`UPDATE notify_channels SET secrets = '{}', enabled = 0`, nil},
+		{`DELETE FROM notify_incidents`, nil},
 	} {
 		if _, err := db.ExecContext(ctx, q.sql, q.args...); err != nil {
 			return fmt.Errorf("strip credentials: %w", err)

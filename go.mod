@@ -1,10 +1,10 @@
 module github.com/rcss-labs/stackstead
 
-go 1.26.12
+go 1.27.5
 
 require (
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
 	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
