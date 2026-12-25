@@ -1,9 +1,6 @@
 package regclient
 
-import (
-	"errors"
-	"time"
-)
+import "time"
 
 // Kind classifies a registry failure.
 type Kind string
@@ -27,5 +24,3 @@ type Error struct {
 
 // Error returns Msg.
 func (e *Error) Error() string { return e.Msg }
-
-var errNotImplemented = errors.New("regclient: not implemented")
