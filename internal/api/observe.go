@@ -16,6 +16,7 @@ import (
 
 	"github.com/rcss-labs/stackstead/internal/apitypes"
 	"github.com/rcss-labs/stackstead/internal/engine"
+	"github.com/rcss-labs/stackstead/internal/imageupdate"
 	"github.com/rcss-labs/stackstead/internal/metrics"
 	"github.com/rcss-labs/stackstead/internal/stacks"
 	"github.com/rcss-labs/stackstead/internal/state"
@@ -922,6 +923,7 @@ type eventItem struct {
 	isEvent bool
 	poll    bool
 	dropped bool
+	updates *imageupdate.Event
 }
 
 // eventMessage maps an engine event to its wire form. The compose labels give
@@ -989,6 +991,12 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	events, cancelEvents := s.opts.Observe.SubscribeEvents()
 	defer cancelEvents()
+	var updates <-chan imageupdate.Event
+	if s.opts.ImageUpdates != nil {
+		ch, cancelUpdates := s.opts.ImageUpdates.Subscribe()
+		defer cancelUpdates()
+		updates = ch
+	}
 	sw, err := startSSE(w, s.sseWriteTimeout())
 	if err != nil {
 		return
@@ -1040,6 +1048,10 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				if !send(eventItem{event: ev, isEvent: true}) {
 					return
 				}
+			case u := <-updates:
+				if !send(eventItem{updates: &u}) {
+					return
+				}
 			}
 		}
 	}()
@@ -1048,6 +1060,9 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		if it.dropped {
 			_ = sw.Event("dropped", "", struct{}{})
 			return true, nil
+		}
+		if it.updates != nil {
+			return false, sw.Event("updates", "", it.updates)
 		}
 		if it.isEvent {
 			return false, sw.Event("event", "", eventMessage(it.event))

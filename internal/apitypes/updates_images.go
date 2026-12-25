@@ -14,12 +14,13 @@ type ImageUpdates struct {
 // ImageUpdate is one service of a stack in the update centre. Current is null
 // when Docker cannot tell, Available unless the status is update_available.
 type ImageUpdate struct {
-	Stack          string `json:"stack"`
-	Service        string `json:"service"`
-	Image          string `json:"image"`
-	Policy         string `json:"policy"`
-	Status         string `json:"status"`
-	HasHealthcheck bool   `json:"hasHealthcheck"`
+	Stack   string `json:"stack"`
+	Service string `json:"service"`
+	Image   string `json:"image"`
+	Policy  string `json:"policy"`
+	Status  string `json:"status"`
+	// HasHealthcheck is null without a container to read it from.
+	HasHealthcheck *bool `json:"hasHealthcheck"`
 	// HealthTimeoutSeconds is the longest the health gate waits; null when
 	// there is no healthcheck or no container to read it from.
 	HealthTimeoutSeconds *int           `json:"healthTimeoutSeconds"`

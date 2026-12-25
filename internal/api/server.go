@@ -84,6 +84,9 @@ type Options struct {
 	NetworkEngine NetworkEngineAPI
 	// Updates backs /api/settings/update; the routes exist only when it is set.
 	Updates UpdateAPI
+	// ImageUpdates backs /api/updates, the stack update routes and the
+	// `updates` event; nil disables them.
+	ImageUpdates ImageUpdatesAPI
 	// Peers enables the connected-servers protocol routes and peer-credential
 	// authentication; nil keeps both off.
 	Peers *peers.Service
@@ -178,6 +181,9 @@ func New(opts Options) http.Handler {
 	}
 	if opts.Updates != nil {
 		s.registerUpdateRoutes(mux)
+	}
+	if opts.ImageUpdates != nil {
+		s.registerImageUpdateRoutes(mux)
 	}
 	if opts.Peers != nil {
 		s.registerPeerRoutes(mux)

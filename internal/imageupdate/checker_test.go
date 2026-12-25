@@ -3,6 +3,7 @@ package imageupdate
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,7 @@ func TestCheckerStatuses(t *testing.T) {
 		}
 	}
 	stale := e.item(t, "s", "stale")
-	if stale.Available == nil || stale.Available.Version != "db-b" || stale.Current == nil || stale.Current.Version != "db-a" || !stale.HasHealthcheck {
+	if stale.Available == nil || stale.Available.Version != "db-b" || stale.Current == nil || stale.Current.Version != "db-a" || stale.HasHealthcheck == nil || !*stale.HasHealthcheck {
 		t.Errorf("stale = %+v current %+v available %+v", stale, stale.Current, stale.Available)
 	}
 	if got := e.item(t, "s", "stopped").NewerTags; got != (apitypes.ImageNewerTags{Patch: "1.0.4", Minor: "1.2.0", Major: "3.0.0"}) {
@@ -220,6 +221,16 @@ func TestHealthTimeoutSeconds(t *testing.T) {
 	for _, service := range []string{"plain", "absent"} {
 		if got := e.item(t, "s", service).HealthTimeoutSeconds; got != nil {
 			t.Errorf("%s = %v, want null", service, *got)
+		}
+	}
+	// Without a container nobody knows whether there is a healthcheck.
+	for service, want := range map[string]string{"checked": "true", "plain": "false", "absent": "null"} {
+		got := "null"
+		if h := e.item(t, "s", service).HasHealthcheck; h != nil {
+			got = strconv.FormatBool(*h)
+		}
+		if got != want {
+			t.Errorf("%s: hasHealthcheck = %s, want %s", service, got, want)
 		}
 	}
 }

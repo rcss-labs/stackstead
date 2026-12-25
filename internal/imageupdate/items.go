@@ -135,12 +135,16 @@ func (s *Service) item(ctx context.Context, v view, info stackInfo, svc svcInfo)
 	}
 	l := s.local(ctx, v.containers, v.engineErr, info.project, svc)
 	out := apitypes.ImageUpdate{Stack: stack, Service: svc.name, Image: svc.image, Policy: policy.Policy,
-		HasHealthcheck: svc.healthy, TagEditable: svc.editable,
-		Skipped: apitypes.ImageSkip{Digest: policy.SkipDigest, Tag: policy.SkipTag}}
+		TagEditable: svc.editable,
+		Skipped:     apitypes.ImageSkip{Digest: policy.SkipDigest, Tag: policy.SkipTag}}
 	if svc.image != "" && svc.refErr == nil {
 		out.Image = svc.ref.String()
 	}
 	var currentDetails ImageDetails
+	// A healthcheck the compose file declares is known without a container.
+	if svc.healthy {
+		out.HasHealthcheck = &svc.healthy
+	}
 	if l.deployed() {
 		var longest time.Duration
 		for i, c := range l.containers {
@@ -148,11 +152,9 @@ func (s *Service) item(ctx context.Context, v view, info stackInfo, svc svcInfo)
 			if err != nil {
 				continue
 			}
-			if i == 0 {
-				out.HasHealthcheck = in.Healthcheck != nil
-			}
+			has := in.Healthcheck != nil || i > 0 && out.HasHealthcheck != nil && *out.HasHealthcheck
+			out.HasHealthcheck = &has
 			if in.Healthcheck != nil {
-				out.HasHealthcheck = true
 				longest = max(longest, gateTimeout(in.Healthcheck))
 			}
 		}
