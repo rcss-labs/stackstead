@@ -315,6 +315,20 @@ Image retention only ever removes versions from this server's local Docker and
 database. It never deletes anything in a registry, and it holds no registry
 credentials of its own, so a pushed version outlives its local copy.
 
+## Image updates
+
+Checking for updates makes outbound HTTPS requests to the registries of the
+images your stacks use: manifests, image configs and tag lists. With the check
+interval set to 0 and no **Check now**, Stackstead sends none. It reads the
+service user's Docker logins and credential helpers, `certs.d` and the daemon's
+insecure registries, and never stores or logs credentials. Image labels and tag
+names come from the publisher and are shown as untrusted text; only `http` and
+`https` links are offered.
+
+An update pulls and runs whatever the registry now serves under that tag, with
+the access the stack already has. A healthcheck only shows that the service
+starts, not that the image is trustworthy.
+
 ## Storage cleanup
 
 Signed-in users can delete unused images, volumes and build cache. Deleting a

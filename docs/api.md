@@ -654,6 +654,70 @@ run. If the staged restore cannot be installed, or that file cannot be read,
 the server refuses to start and says why. An upload still in progress when
 setup completes is discarded when it ends (409).
 
+## Image updates
+
+The update centre (`/updates`) detects when the image behind a stack service has
+a newer build of its tag or a newer version tag, and updates it behind a health
+gate. Every route needs a session; every POST and PUT needs a JSON body (`{}` is
+allowed). Connected servers may use them like other stack routes, except that
+they cannot change the check interval (403).
+
+| Method and path | Response or purpose |
+| --- | --- |
+| `GET /api/updates` (`?stack=`) | `{checking, lastRunAt, nextRunAt, intervalSeconds, services}`, sorted by stack then service; 503 when the records cannot be read |
+| `GET /api/stacks/{name}/updates` | the same for one stack plus `history`, its newest 20 runs |
+| `GET /api/stacks/{name}/services/{service}/changes?tag=` | `{digest, created, version, revision, title, url, documentation, releaseUrl}` of a newer tag, or without `tag` of the newer build |
+| `POST /api/updates/check` `{stack?}` | starts or joins a check; 202 `{checking:true}` |
+| `POST /api/stacks/{name}/updates` | `{services:[{service,tag?}], autoRollback?, hash?}`; 202 operation `update` |
+| `POST /api/stacks/{name}/updates/preview` | the same body; `content` is the compose file as the tag change would write it, `hash` that of the current file; nothing is written |
+| `POST /api/stacks/{name}/services/{service}/rollback` | back to the previous image; 202 operation `rollback` |
+| `PUT /api/stacks/{name}/services/{service}/update-policy` | `{policy}`; 200 service |
+| `PUT /api/stacks/{name}/services/{service}/update-skip` | `{digest?, tag?}`; 200 service. `DELETE` clears it |
+| `GET`/`PUT /api/updates/settings` | `{intervalSeconds}`: 0 (off) or 3600 to 604800; default 21600 |
+
+A service has `image`, `policy`, `status`, `hasHealthcheck` and
+`healthTimeoutSeconds` (both null when unknown), `current` and `available`
+(`digest`, `created`, `version`, `revision`, `title`, `url`, `documentation`;
+the labelled values are the publisher's own claims), `newerTags`
+`{patch,minor,major}`, `tagEditable`, `skipped`, `checkedAt`, `errorKind`,
+`error`, `rollback` and `lastRun`. A check reuses a result less than 5 minutes
+old.
+
+**Statuses:** `up_to_date`, `update_available`, `skipped`, `unchecked` (no check
+yet), `not_deployed`, `pinned` (digest reference, never checked), `build_only`,
+`local_only` (not from a registry), `library`, `off` and `error`. `errorKind` is
+`auth`, `not_found`, `rate_limited`, `network` or `protocol`; a failed check
+keeps the earlier result.
+
+**Policies:** `manual` (default, can be updated here), `notify` (checked, not
+updated here) and `off` (not checked). Nothing is updated unless someone asks.
+
+**Updating.** No `services` means every `manual` service with an update.
+Services are updated one at a time, dependencies first, whatever order the
+request has. `tag` must be one of `newerTags` and needs `hash` from
+`GET …/compose`; it rewrites `image:`. Refusals happen before anything starts:
+400 (bad tag, missing hash), 404, 409 (policy, pinned or local image, no
+container, stale hash, override file, another operation, Compose older than
+v2.8.0) and 503 (Docker unavailable).
+
+For each service the current image is tagged
+`stackstead-rollback/<project>/<service>:previous`, then `pull` and
+`up -d --no-deps --no-build --pull never` run for that service only, keeping the
+number of replicas. **Health gate:** with a healthcheck every replica must
+report `healthy`; `unhealthy`, exit, restart or `healthTimeoutSeconds` fail it.
+**Without a healthcheck there is no real gate:** running containers count as
+success, so a service that exits on purpose (a one-off job) is reported failed.
+
+With `autoRollback` (default true) a failure recreates every service updated in
+that run from its previous image, newest first, without contacting a registry
+unless that image was deleted. A recreate and a rollback are not interrupted by
+Cancel. Results per service are `updated`, `unchanged`, `failed`, `rolled_back`
+and `rollback_failed`. One previous image is kept per service, and Storage
+cleanup does not delete it. Removing the stack drops its records and tags.
+
+`/api/events` sends `updates` `{checking, seq}` when a check starts or ends, an
+update or rollback finishes, or a policy or skip changes: refetch then.
+
 ## Storage
 
 The Storage screen (`/storage`) has Overview, Images, Volumes and Build cache
@@ -713,7 +777,9 @@ stack's declarations are unknown, otherwise unprotected volume plans fail closed
 with 503 naming the stacks; repair their compose configuration before retrying.
 Volumes without a creation timestamp cannot be identified safely and are refused.
 Images used by any container, including stopped containers, and volumes in use
-cannot be deleted. These checks run again for each item; changed identities,
+cannot be deleted. Images an [update rollback](#image-updates) needs carry
+`protection:{reason:"rollback",stack}`, appear under a plan's `protected`, and are
+never deleted; image plans answer 503 when those records cannot be read. These checks run again for each item; changed identities,
 new declarations or unknown declarations cause skips. Docker removals never
 force deletion. Items created after an exact preview are outside that plan.
 

@@ -113,6 +113,21 @@ Private registries: the service reads Docker credentials from its own home, so l
 sudo -u stackstead -H docker login registry.example.com
 ```
 
+The same logins serve [image updates](api.md#image-updates). The service sets
+`DOCKER_CONFIG=/var/lib/stackstead/.docker`.
+
+- **Credential helpers** (`credsStore`, `credHelpers`) must be on the service's
+  `PATH`. With a broken or missing helper, checks of public images still succeed
+  but the pull fails: the update stops before anything is recreated, the old
+  container keeps running and the operation shows Compose's error.
+- **Private certificate authorities:** put the CA in
+  `/etc/docker/certs.d/<registry[:port]>/`, as a `.crt` file, as for Docker
+  itself (rootless: `~/.config/docker/certs.d`; Docker Desktop:
+  `~/.docker/certs.d`). Client certificates are not supported for checks.
+  Insecure registries follow the daemon's `insecure-registries`.
+- **Docker Hub rate limits:** log in, which raises the limit. Checks use `HEAD`
+  requests, which do not count as pulls; a longer check interval helps too.
+
 ## Connected servers behind a login proxy
 
 If the reverse proxy in front of Stackstead asks for its own login (basic
