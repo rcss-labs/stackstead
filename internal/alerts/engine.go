@@ -67,9 +67,11 @@ func (e *Engine) SetInspector(in ContainerInspector) {
 }
 
 // Invalidate drops the cached result, so a changed rule shows at the next call.
+// A computation already running answers its own callers only.
 func (e *Engine) Invalidate() {
 	e.mu.Lock()
 	e.cached = nil
+	e.inflight = nil
 	e.mu.Unlock()
 }
 
@@ -111,9 +113,11 @@ func (e *Engine) Alerts(ctx context.Context) (out []Alert, err error) {
 			out, err = nil, f.err
 		}
 		e.mu.Lock()
-		e.inflight = nil
-		if f.err == nil {
-			e.cached, e.expires = f.alerts, e.now().Add(cacheTTL)
+		if e.inflight == f { // otherwise Invalidate made this result outdated
+			e.inflight = nil
+			if f.err == nil {
+				e.cached, e.expires = f.alerts, e.now().Add(cacheTTL)
+			}
 		}
 		e.mu.Unlock()
 		close(f.done)

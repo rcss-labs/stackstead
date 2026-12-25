@@ -183,3 +183,28 @@ func TestFailingChannelsAreAlerts(t *testing.T) {
 		t.Fatalf("alerts = %+v", got)
 	}
 }
+
+// A computation that began before the change must neither answer the next call
+// nor be cached: it used the old rule.
+func TestInvalidateDuringAComputation(t *testing.T) {
+	r := newRig()
+	r.connected.v.Store(true)
+	r.det.gate, r.det.entered = make(chan struct{}), make(chan struct{}, 2)
+	r.cont.set(ctr("1", "web-1", "", "", "running", "Up 1 minute (unhealthy)"))
+	old := make(chan struct{})
+	go func() { defer close(old); _, _ = r.engine.Alerts(context.Background()) }()
+	<-r.det.entered
+	r.engine.Invalidate()
+	next := make(chan int, 1)
+	go func() { as, _ := r.engine.Alerts(context.Background()); next <- len(as) }()
+	select {
+	case <-r.det.entered:
+	case <-time.After(2 * time.Second):
+		t.Error("the next call joined the outdated computation")
+	}
+	close(r.det.gate)
+	<-old
+	if n := <-next; n != 1 {
+		t.Fatalf("%d alerts, want 1", n)
+	}
+}
