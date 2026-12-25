@@ -10,6 +10,7 @@ import (
 
 	"github.com/rcss-labs/stackstead/internal/apitypes"
 	"github.com/rcss-labs/stackstead/internal/regclient"
+	"github.com/rcss-labs/stackstead/internal/stacks"
 )
 
 func (e *env) check(t *testing.T) {
@@ -362,5 +363,26 @@ func TestAnImageComposeBuiltHereIsLocal(t *testing.T) {
 		if strings.Contains(r, "library/app") {
 			t.Errorf("asked a registry about it: %s", r)
 		}
+	}
+}
+
+// Updating one stack moves the tag another stack uses too. That one still runs
+// a registry image and must be offered the update.
+func TestAContainerWhoseTagMovedOnIsNotLocal(t *testing.T) {
+	e := newEnv(t)
+	e.containerd = true
+	for _, name := range []string{"a", "b"} {
+		e.stack(t, name, "services:\n  web:\n    image: web:1\n")
+		e.deployed("web:1", name, "web", "old", "healthy")
+	}
+	next := e.publish("web:1", "new", "healthy")
+	e.check(t)
+	e.update(t, auto("a", "web"))
+	got := e.item(t, "b", "web")
+	if got.Status != "update_available" || got.Available == nil || got.Available.Digest != next.imageID() || got.Current.Digest != (fakeImage{name: "old"}).imageID() {
+		t.Errorf("item = %+v", got)
+	}
+	if op, out := e.update(t, auto("b", "web")); op.State != stacks.OpSucceeded {
+		t.Errorf("op = %+v\n%s", op, out)
 	}
 }

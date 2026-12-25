@@ -57,12 +57,15 @@ type world struct {
 	containers []fakeContainer
 	next       int
 
-	calls    []string // compose runs and engine writes, in order
-	regLog   []string // registry requests
-	version  string
-	down     bool // docker unreachable
-	restarts int
-	looks    map[string]int // inspections by container
+	calls   []string // compose runs and engine writes, in order
+	regLog  []string // registry requests
+	version string
+	down    bool // docker unreachable
+	// containerd mimics that image store: an image's ID is its repository
+	// digest, recorded only for the names that point at it now.
+	containerd bool
+	restarts   int
+	looks      map[string]int // inspections by container
 
 	registryErr map[string]error // by reference
 	pullErr     map[string]error // by service
@@ -254,6 +257,14 @@ func (w *world) InspectImage(_ context.Context, ref string) (engine.ImageInspect
 	out.ID, out.Created, out.Labels = iid, img.created, img.labels
 	if !strings.HasPrefix(img.name, "built-") {
 		out.RepoDigests = []string{img.repo + "@" + img.digest()}
+	}
+	if w.containerd {
+		out.RepoDigests = nil
+		for name, target := range w.tags {
+			if target == iid {
+				out.RepoDigests = append(out.RepoDigests, repoOf(name)+"@"+iid)
+			}
+		}
 	}
 	return out, nil
 }
@@ -485,6 +496,9 @@ func (w *world) HeadDigest(_ context.Context, ref regclient.Reference) (string, 
 	iid, ok := w.remote[ref.String()]
 	if !ok {
 		return "", &regclient.Error{Kind: regclient.KindNotFound, Msg: "manifest unknown"}
+	}
+	if w.containerd {
+		return iid, nil
 	}
 	return w.images[iid].index(), nil
 }

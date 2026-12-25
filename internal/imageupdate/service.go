@@ -365,9 +365,26 @@ func (s *Service) local(ctx context.Context, all []engine.Container, engineErr e
 	}
 	if l.hasImage {
 		l.digests = repoDigests(l.image, svc.ref)
+		if len(l.digests) == 0 && l.deployed() {
+			l.digests = s.supersededDigest(ctx, l.image.ID, svc)
+		}
 		l.built = svc.build && l.image.Labels[projectLabel] == project
 	}
 	return l
+}
+
+// supersededDigest finds the digest of an image whose tag has moved on, say by
+// the update of another stack. The containerd image store then no longer
+// records one for it, but there an image's ID is its repository digest.
+func (s *Service) supersededDigest(ctx context.Context, imageID string, svc svcInfo) []string {
+	if svc.refErr != nil || svc.image == "" {
+		return nil
+	}
+	now, err := s.cfg.Engine.InspectImage(ctx, svc.image)
+	if err != nil || now.ID == imageID || !slices.Contains(repoDigests(now, svc.ref), now.ID) {
+		return nil
+	}
+	return []string{imageID}
 }
 
 // staticStatus is the status that follows from the file and the host alone,
