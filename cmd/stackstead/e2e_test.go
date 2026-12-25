@@ -523,9 +523,6 @@ const failureLogLines = 200
 func diagnoseOnFailure(t *testing.T, project string, logs func() map[string]string) {
 	t.Helper()
 	t.Cleanup(func() {
-		if !t.Failed() {
-			return
-		}
 		out, err := dockerOutput("ps", "-a", "--no-trunc", "--filter", "label=com.docker.compose.project="+project,
 			"--format", "{{.ID}} {{.Names}} state={{.State}} status={{.Status}} created={{.CreatedAt}}")
 		t.Logf("docker containers of %s (err %v):\n%s", project, err, out)

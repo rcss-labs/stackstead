@@ -720,9 +720,7 @@ func TestE2EBackupRestore(t *testing.T) {
 		t.Fatalf("backup list = %+v, want one archive", listed)
 	}
 	t.Cleanup(func() {
-		if t.Failed() {
-			logWasRunning(t, archive+".manifest.json")
-		}
+		logWasRunning(t, archive+".manifest.json")
 	})
 
 	// Lose the host: stop the server, remove its data, its stacks and the Docker resources.
