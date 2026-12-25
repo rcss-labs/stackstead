@@ -37,6 +37,7 @@ export function StackImportScreen() {
     pendingFocus.current = false;
     const target = composeError ? document.getElementById('import-compose-error') : document.getElementById('import-path');
     target?.focus();
+  // oxlint-disable-next-line react/exhaustive-deps -- only a focus request triggers this
   }, [focusRequest]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

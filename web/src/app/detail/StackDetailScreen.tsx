@@ -142,6 +142,7 @@ export function StackDetailScreen({ name }: { name: string }) {
     setEditRequested(true);
     // Compose is only the default item while the file fails to parse; pin it in the URL so a fix keeps it selected.
     if (query.get('tab') !== 'compose') void navigate(location.hrefFor({ kind: 'compose' }), { replace: true });
+  // oxlint-disable-next-line react/exhaustive-deps -- hrefFor is the part of location used
   }, [onCompose, rawOnly, query, navigate, location.hrefFor]);
   // Leaving the compose item ends edit mode; a held draft is gone with the editor.
   useEffect(() => {
@@ -265,6 +266,7 @@ export function StackDetailScreen({ name }: { name: string }) {
       removedService.current = undefined;
       void navigate(location.hrefFor({ kind: 'service', name: first.name }), { replace: true });
     }
+  // oxlint-disable-next-line react/exhaustive-deps -- hrefFor is the part of location used
   }, [removing, detail, query, navigate, location.hrefFor]);
 
   const parseError = detail?.parseError;

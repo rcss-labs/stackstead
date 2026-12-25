@@ -109,6 +109,7 @@ export function CleanupDialog({ request, onClose, onFinished }: CleanupDialogPro
     return () => {
       mounted.current = false;
     };
+  // oxlint-disable-next-line react/exhaustive-deps -- one plan per mount; checkStarted guards it
   }, []);
 
   useEffect(() => {

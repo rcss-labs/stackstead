@@ -167,6 +167,7 @@ export function useCreateForm(): CreateForm {
     else if (mode === 'yaml' && yamlFieldErrors.length > 0) document.getElementById('yaml-field-errors')?.focus();
     else if (first) serviceFormRef.current?.focusFirstError();
     else if (formError) document.getElementById('create-error')?.focus();
+  // oxlint-disable-next-line react/exhaustive-deps -- only a focus request triggers this
   }, [focusRequest]);
 
   // The shared guard asks before the user navigates away from a form they have typed into.
