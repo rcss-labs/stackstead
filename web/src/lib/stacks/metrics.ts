@@ -10,7 +10,6 @@ import {
   joinHistoryAndLive,
   rangeToQuery,
   type Range,
-  type SeriesPoint,
   type SeriesSet,
 } from '../metrics/series';
 

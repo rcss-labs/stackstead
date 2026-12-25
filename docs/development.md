@@ -22,7 +22,10 @@ not built, and logs a warning.
 | `make ui` | Node >= 26 | build the React UI into `web/dist` and enforce the bundle budgets (entry JS <= 120 kB gzipped, total JS <= 550 KiB gzipped, fonts <= 200 kB; `bundle.test.ts` pins the entry tighter, at 111 KiB) |
 | `make build` | Node >= 26, Go | UI, then the static binary in `bin/` |
 | `make test` | Go only | Go tests with the race detector; no Node |
-| `make check` | Node, Go | `go vet`, gofmt, UI type-check (`tsc --noEmit`) and unit tests, Go tests |
+| `make lint` | Node, Go | both linters below |
+| `make lint-go` | Go only | golangci-lint (`.golangci.yml`) on the lines changed since `origin/main` (`LINT_BASE=` for everything). The first run builds the pinned release |
+| `make lint-web` | Node | oxlint (`web/.oxlintrc.json`: correctness rules and react-hooks) over all of `web/` |
+| `make check` | Node, Go | both linters, `go vet`, gofmt, UI type-check (`tsc --noEmit`) and unit tests, Go tests |
 | `make build-go` | Go only | the host binary without building the UI |
 | `make e2e` | Go (UI for the web part) | smoke tests against the real binary (see below) |
 
@@ -275,8 +278,13 @@ captured output for the password, session and tokens. With Docker it also runs
 a throwaway `e2e-cli-*` stack through `stacks up|show|down|rm`, `logs` and
 `metrics`. It never touches other containers, and uses its own ports.
 
+**Lint.** The Go linter reports only new or changed lines because older code still has
+findings. A deliberate exception takes a `//nolint:<linter> // reason` comment in Go, or an
+`// oxlint-disable-next-line <rule> -- reason` comment in the web code.
+
 **CI.** `.github/workflows/ci.yml` runs on every pull request and on `main`:
 `verify` (UI checks and build, vet, gofmt, `go test -race`, govulncheck),
+`lint` (both linters; on `main` the Go linter compares with the previous commit),
 `integration`, `e2e`, `installer-linux` (`make installer-test`: host tests under
 sh and dash, the container suites and the package lint), `systemd-smoke` and
 `installer-macos` (install.sh and the `.pkg` structure). `all-checks` passes only

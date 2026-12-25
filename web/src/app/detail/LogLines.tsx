@@ -74,6 +74,7 @@ export function LogLines({
     const el = scroller.current;
     if (wasCollapsed.current && !collapsed && el) el.scrollTop = stick.current && !paused ? el.scrollHeight : savedTop.current;
     wasCollapsed.current = collapsed;
+  // oxlint-disable-next-line react/exhaustive-deps -- runs on reopen only; pausing alone must not move the view
   }, [collapsed]);
 
   // Only lines newer than anything shown so far flash; rows revealed by a filter or a remount do not.

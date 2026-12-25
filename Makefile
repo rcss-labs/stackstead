@@ -1,6 +1,6 @@
-# Stackstead build entry point. Only `ui`, `build`, `release`, `ui-check`,
-# `ui-test` and `check` need Node; `test` and `e2e` do not build the UI.
-.PHONY: help check-go-version ui ui-check ui-test build build-go binaries release dist verify-release dist-clean packages pkg pkg-skip package-lint lint-image print-lint-image installer-test test check e2e clean
+# Stackstead build entry point. Only `ui`, `build`, `release`, `ui-check`, `ui-test`,
+# `lint`, `lint-web` and `check` need Node; `test`, `lint-go` and `e2e` do not build the UI.
+.PHONY: help check-go-version ui ui-check ui-test lint lint-go lint-web build build-go binaries release dist verify-release dist-clean packages pkg pkg-skip package-lint lint-image print-lint-image installer-test test check e2e clean
 
 BIN := bin
 
@@ -30,6 +30,21 @@ ui-check: web/node_modules/.package-lock.json ## Type-check the web UI (tsc --no
 # Depends on ui so bundle.test.ts finds web/dist and the build-shape tests run instead of skipping.
 ui-test: ui ## Run the web UI unit tests (vitest, after a build)
 	cd web && npm run test
+
+# golangci-lint is built from the pinned release with the module's Go (go.sum database verified);
+# CI passes its checksum-verified download as GOLANGCI_LINT. Keep the version in step with ci.yml.
+# Only lines changed since LINT_BASE are reported (.golangci.yml); LINT_BASE= reports everything.
+GOLANGCI_LINT_VERSION := v2.16.0
+GOLANGCI_LINT ?= GOTOOLCHAIN=$(shell go env GOVERSION)+auto go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+LINT_BASE ?= origin/main
+
+lint: lint-go lint-web ## Run both linters
+
+lint-go: ## Lint the Go code changed since LINT_BASE (golangci-lint)
+	$(GOLANGCI_LINT) run --new-from-merge-base=$(LINT_BASE)
+
+lint-web: web/node_modules/.package-lock.json ## Lint the web UI (oxlint)
+	cd web && npm run lint
 
 build: ui ## Build the UI, then the static binary
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/stackstead ./cmd/stackstead
@@ -190,7 +205,7 @@ space := $(null) $(null)
 test: ## Go tests (no Node needed)
 	go test -race -timeout 300s ./...
 
-check: ui-check ui-test ## Vet, gofmt, Go tests, UI checks and tests
+check: lint ui-check ui-test ## Lint, vet, gofmt, Go tests, UI checks and tests
 	go vet ./...
 	@test -z "$$(gofmt -l .)" || { echo "gofmt needed:"; gofmt -l .; exit 1; }
 	$(MAKE) test

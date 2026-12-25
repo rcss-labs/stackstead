@@ -121,6 +121,53 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
+  # make lint: golangci-lint (.golangci.yml) on the Go lines a change touches, and oxlint on all of
+  # web/. On a pull request the base is main; on main (and for a release) it is the previous commit.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Full history: the Go gate compares with the merge base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The release binary, checked against the SHA-256 published with that release.
+      - name: Install golangci-lint
+        env:
+          VERSION: "2.16.0"
+          SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+        run: |
+          archive="golangci-lint-$VERSION-linux-amd64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "https://github.com/golangci/golangci-lint/releases/download/v$VERSION/$archive"
+          echo "$SHA256  $archive" | sha256sum -c -
+          tar xzf "$archive" --strip-components=1 "${archive%.tar.gz}/golangci-lint"
+          ./golangci-lint version
+
+      - name: golangci-lint
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          base=origin/main
+          if [ "$EVENT" != pull_request ]; then base=HEAD~1; fi
+          make lint-go GOLANGCI_LINT="$RUNNER_TEMP/golangci-lint" LINT_BASE="$base"
+
+      - name: oxlint
+        run: make lint-web
+
   # go test -tags integration: the store, engine and stacks tests against the runner's Docker.
   integration:
     name: integration
@@ -321,7 +368,7 @@ jobs:
   all-checks:
     name: all-checks
     if: always()
-    needs: [web, go, integration, e2e, installer-linux-host, installer-linux-containers, systemd-smoke, installer-macos]
+    needs: [web, go, lint, integration, e2e, installer-linux-host, installer-linux-containers, systemd-smoke, installer-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
