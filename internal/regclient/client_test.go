@@ -650,3 +650,87 @@ func TestInsecureRegistryWithUntrustedCertificateUsesTLS(t *testing.T) {
 		t.Error("a registry that is not insecure was used with an untrusted certificate")
 	}
 }
+
+// insecureWorld is an insecure registry with separate servers on ports 443 and
+// 80, of which the first can be down.
+type insecureWorld struct {
+	secure, plain *regtest.Server
+	tlsDown       bool
+	now           time.Time
+	client        *regclient.Client
+}
+
+func newInsecureWorld(t *testing.T) *insecureWorld {
+	t.Helper()
+	w := &insecureWorld{secure: fakeTLS(t), plain: fake(t), now: time.Now()}
+	for _, s := range []*regtest.Server{w.secure, w.plain} {
+		s.PutImage("app", "1", regtest.Image{})
+	}
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			target := w.plain
+			if addr == "registry.test:443" {
+				target = w.secure
+			}
+			if !strings.HasPrefix(addr, "registry.test:") || target == w.secure && w.tlsDown {
+				return nil, errors.New("connection refused")
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, target.Listener.Addr().String())
+		},
+	}
+	w.client = regclient.NewClient(regclient.Options{
+		Credentials: login,
+		Transport:   transport,
+		Insecure:    func(string) bool { return true },
+		Now:         func() time.Time { return w.now },
+	})
+	return w
+}
+
+func TestNoPlainHTTPAfterRegistryAnsweredOverTLS(t *testing.T) {
+	r := ref(t, "registry.test/app:1")
+	t.Run("registry stops answering", func(t *testing.T) {
+		w := newInsecureWorld(t)
+		if _, err := w.client.HeadDigest(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		w.tlsDown = true
+		_, err := w.client.HeadDigest(ctx, r)
+		wantKind(t, err, regclient.KindNetwork)
+		if reqs := w.plain.Requests(); len(reqs) != 0 {
+			t.Errorf("fell back to plain HTTP: %+v", reqs)
+		}
+	})
+	t.Run("redirect target is unreachable", func(t *testing.T) {
+		w := newInsecureWorld(t)
+		w.secure.Intercept = func(rw http.ResponseWriter, req *http.Request) bool {
+			http.Redirect(rw, req, "https://cdn.test/blob", http.StatusTemporaryRedirect)
+			return true
+		}
+		_, err := w.client.HeadDigest(ctx, r)
+		wantKind(t, err, regclient.KindNetwork)
+		if reqs := w.plain.Requests(); len(reqs) != 0 {
+			t.Errorf("fell back to plain HTTP: %+v", reqs)
+		}
+	})
+}
+
+func TestPlainHTTPRegistryIsProbedForTLSAgain(t *testing.T) {
+	w := newInsecureWorld(t)
+	w.tlsDown = true
+	r := ref(t, "registry.test/app:1")
+	head := func() {
+		t.Helper()
+		if _, err := w.client.HeadDigest(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head()
+	w.tlsDown = false
+	w.now = w.now.Add(time.Hour)
+	head()
+	if len(w.plain.Requests()) != 1 || len(w.secure.Requests()) != 1 {
+		t.Errorf("%d plain and %d TLS requests, want 1 and 1", len(w.plain.Requests()), len(w.secure.Requests()))
+	}
+}

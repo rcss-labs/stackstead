@@ -22,7 +22,34 @@ const (
 	maxRedirects   = 10
 	defaultBackoff = time.Hour
 	maxBackoff     = 24 * time.Hour
+
+	// How long the scheme an insecure registry answered on is remembered. TLS
+	// outlives the interval between checks; plain HTTP is re-examined soon, as
+	// HTTPS may only have been down for a moment.
+	tlsMemory   = 24 * time.Hour
+	plainMemory = 10 * time.Minute
 )
+
+type knownScheme struct {
+	name  string
+	until time.Time
+}
+
+func (c *Client) rememberScheme(host, name string, life time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.schemes[host] = knownScheme{name, c.opts.Now().Add(life)}
+}
+
+func (c *Client) schemeOf(host string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	known := c.schemes[host]
+	if !c.opts.Now().Before(known.until) {
+		return ""
+	}
+	return known.name
+}
 
 // request is one registry API call. limit caps a successful body; 0 reads none.
 type request struct {
@@ -86,6 +113,10 @@ func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
 	if !rule.follow {
 		return http.ErrUseLastResponse
 	}
+	if via[0].URL.Scheme == "https" {
+		// It answered, whatever becomes of the redirect.
+		c.rememberScheme(via[0].URL.Host, "https", tlsMemory)
+	}
 	if len(via) >= maxRedirects {
 		return errRefusedRedirect
 	}
@@ -117,12 +148,10 @@ func (c *Client) insecure(registry string) bool {
 }
 
 // send performs r against ref's registry, falling back to plain HTTP for
-// insecure registries that do not answer over HTTPS.
+// insecure registries that do not answer over HTTPS. A registry known to speak
+// TLS is never retried in clear text: that would expose the login.
 func (c *Client) send(ctx context.Context, ref Reference, r request, authorization string) (*response, error) {
 	allowHTTP := c.insecure(ref.Registry)
-	c.mu.Lock()
-	plain := allowHTTP && c.plainHTTP[ref.Registry]
-	c.mu.Unlock()
 
 	build := func(scheme string) func(context.Context) (*http.Request, error) {
 		return func(ctx context.Context) (*http.Request, error) {
@@ -144,18 +173,17 @@ func (c *Client) send(ctx context.Context, ref Reference, r request, authorizati
 		}
 	}
 	rule := redirectRule{follow: true, allowHTTP: allowHTTP}
-	if !plain {
+	probe := !allowHTTP || c.schemeOf(ref.APIHost()) != "http"
+	if probe {
 		resp, err := c.roundTrip(ctx, ref, rule, r.limit, build("https"))
 		var e *Error
-		if !allowHTTP || !errors.As(err, &e) || e.Kind != KindNetwork {
+		if !allowHTTP || !errors.As(err, &e) || e.Kind != KindNetwork || c.schemeOf(ref.APIHost()) == "https" {
 			return resp, err
 		}
 	}
 	resp, err := c.roundTrip(ctx, ref, rule, r.limit, build("http"))
-	if err == nil {
-		c.mu.Lock()
-		c.plainHTTP[ref.Registry] = true
-		c.mu.Unlock()
+	if err == nil && probe {
+		c.rememberScheme(ref.APIHost(), "http", plainMemory)
 	}
 	return resp, err
 }
@@ -234,6 +262,9 @@ func (c *Client) roundTrip(ctx context.Context, ref Reference, rule redirectRule
 		return nil, transportError(ctx, req.URL.Host, err)
 	}
 	defer res.Body.Close()
+	if req.URL.Scheme == "https" {
+		c.rememberScheme(req.URL.Host, "https", tlsMemory)
+	}
 
 	out := &response{status: res.StatusCode, header: res.Header, url: res.Request.URL}
 	c.noteRemaining(ref.Registry, res.Header.Get("ratelimit-remaining"))

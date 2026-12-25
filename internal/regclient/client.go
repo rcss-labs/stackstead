@@ -61,7 +61,7 @@ type Client struct {
 
 	mu        sync.Mutex
 	hostSlots map[string]chan struct{}
-	plainHTTP map[string]bool // insecure registries that do not speak HTTPS
+	schemes   map[string]knownScheme // by host
 	auth      map[string]authorization
 	blocked   map[string]time.Time
 	remaining map[string]int
@@ -82,7 +82,7 @@ func NewClient(opts Options) *Client {
 		opts:      opts,
 		slots:     make(chan struct{}, maxInFlight),
 		hostSlots: map[string]chan struct{}{},
-		plainHTTP: map[string]bool{},
+		schemes:   map[string]knownScheme{},
 		auth:      map[string]authorization{},
 		blocked:   map[string]time.Time{},
 		remaining: map[string]int{},
