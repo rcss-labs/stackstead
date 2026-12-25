@@ -699,3 +699,80 @@ func TestCacheKeepsRecentEvents(t *testing.T) {
 		t.Error("RecentEvents returned the cache's own slice")
 	}
 }
+
+func stateOf(t *testing.T, c *Cache) string {
+	t.Helper()
+	cs, err := c.Containers(context.Background())
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("Containers = %+v, %v; want one", cs, err)
+	}
+	return cs[0].State
+}
+
+func TestRefreshOutlivesAnOlderListingInFlight(t *testing.T) {
+	src := &fakeSource{containers: []engine.Container{ctr("a", "a1", "created")}}
+	h := start(t, src)
+	waitFor(t, h.c.Connected)
+	base := src.fetchCount()
+	older := make(chan struct{})
+	src.mu.Lock()
+	src.gate = older
+	src.mu.Unlock()
+	src.stream(t, 1).send(t, engine.Event{Type: "container", Action: "create", ContainerID: "a1"})
+	waitFor(t, func() bool { return src.fetchCount() == base+1 }) // the older listing is in flight
+
+	refreshed := make(chan error, 1)
+	go func() { refreshed <- h.c.Refresh(context.Background()) }()
+	select {
+	case err := <-refreshed:
+		t.Fatalf("Refresh returned %v while an older listing could still replace the snapshot", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(older)
+	if err := <-refreshed; err != nil {
+		t.Fatal(err)
+	}
+	if n := src.fetchCount(); n != base+2 {
+		t.Errorf("listings = %d, want %d: the older one and one requested after the call", n, base+2)
+	}
+}
+
+func TestRefreshIsBoundedByItsContext(t *testing.T) {
+	src := &fakeSource{containers: []engine.Container{ctr("a", "a1", "running")}}
+	h := start(t, src)
+	waitFor(t, h.c.Connected)
+	stuck := make(chan struct{})
+	defer close(stuck)
+	base := src.fetchCount()
+	src.mu.Lock()
+	src.gate = stuck
+	src.mu.Unlock()
+	src.stream(t, 1).send(t, engine.Event{Type: "container", Action: "die", ContainerID: "a1"})
+	waitFor(t, func() bool { return src.fetchCount() == base+1 })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- h.c.Refresh(ctx) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Refresh = %v, want the deadline", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Refresh outlived its context")
+	}
+	if got := stateOf(t, h.c); got != "running" {
+		t.Errorf("state = %s; a failed refresh must keep the snapshot", got)
+	}
+}
+
+func TestRefreshWhileDisconnectedDoesNotAskDocker(t *testing.T) {
+	src := &fakeSource{}
+	c := New(src, nil, Backoff{}) // never run, so never connected
+	if err := c.Refresh(context.Background()); !errors.Is(err, engine.ErrUnavailable) {
+		t.Errorf("Refresh = %v, want ErrUnavailable", err)
+	}
+	if n := src.fetchCount(); n != 0 || c.Connected() {
+		t.Errorf("listings = %d, connected = %t; want 0, false", n, c.Connected())
+	}
+}
