@@ -963,3 +963,32 @@ func TestAFailedJobCanBeRolledBackByHand(t *testing.T) {
 		t.Errorf("op = %+v\n%s", op, out)
 	}
 }
+
+// The server was killed between writing the new tag and recreating: the next Up
+// would switch to it, so there must be a way to put the file back.
+func TestInterruptedTagChangeCanBeRolledBack(t *testing.T) {
+	e := newEnv(t)
+	hash := tagChange(t, e, "healthy")
+	original := e.file(t, "s")
+	old := fakeImage{name: "old"}
+	row := Rollback{Stack: "s", Service: "web", ImageID: old.imageID(), Ref: "web:1.0", Tag: "1.0",
+		RollbackRef: "stackstead-rollback/s/web:previous", PrevImage: "web:1.0", NewImage: "web:1.1", CreatedAt: t0}
+	if err := e.store.SaveRollback(context.Background(), row); err != nil {
+		t.Fatal(err)
+	}
+	if e.item(t, "s", "web").Rollback.Available {
+		t.Error("rollback offered although nothing changed")
+	}
+	if _, err := e.svc.writeImage(context.Background(), "s", "web", "web:1.1", hash); err != nil {
+		t.Fatal(err)
+	}
+	if !e.item(t, "s", "web").Rollback.Available {
+		t.Error("rollback not offered")
+	}
+	if op, out := e.rollback(t, "s", "web"); op.State != stacks.OpSucceeded {
+		t.Fatalf("op = %+v\n%s", op, out)
+	}
+	if e.file(t, "s") != original {
+		t.Errorf("file = %q", e.file(t, "s"))
+	}
+}

@@ -176,7 +176,7 @@ func (s *Service) item(ctx context.Context, v view, info stackInfo, svc svcInfo)
 		created := r.CreatedAt
 		out.Rollback = apitypes.ImageRollback{Digest: r.RepoDigest, CreatedAt: &created,
 			// A service left without a container by a failed update needs it too.
-			Available: l.known && !l.deployed() || slices.ContainsFunc(l.containers, func(c engine.Container) bool { return c.ImageID != r.ImageID })}
+			Available: l.known && (!l.deployed() || r.halfWritten(svc)) || slices.ContainsFunc(l.containers, func(c engine.Container) bool { return c.ImageID != r.ImageID })}
 	}
 	static := staticStatus(policy.Policy, svc, l)
 	if static != "" {

@@ -23,6 +23,12 @@ func parseRef(image string) (string, error) {
 	return ref.String(), nil
 }
 
+// halfWritten reports whether the file names the tag of an update. If the
+// service still runs the earlier image, that update was cut off in between.
+func (r Rollback) halfWritten(svc svcInfo) bool {
+	return r.NewImage != "" && svc.literal == r.NewImage
+}
+
 // Rollback puts one service back on its retained image, as an operation.
 func (s *Service) Rollback(ctx context.Context, stack, service string) (stacks.Operation, error) {
 	info, err := s.preflight(ctx, stack)
@@ -45,7 +51,7 @@ func (s *Service) Rollback(ctx context.Context, stack, service string) (stacks.O
 		return stacks.Operation{}, err
 	}
 	own := serviceContainers(containers, info.project, service)
-	if len(own) > 0 && !slices.ContainsFunc(own, func(c engine.Container) bool { return c.ImageID != row.ImageID }) {
+	if len(own) > 0 && !row.halfWritten(svc) && !slices.ContainsFunc(own, func(c engine.Container) bool { return c.ImageID != row.ImageID }) {
 		return stacks.Operation{}, &Refusal{service + " already runs the earlier image"}
 	}
 	st := &step{service: service, imageID: row.ImageID, digest: row.RepoDigest, ref: row.Ref,
