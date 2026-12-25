@@ -191,7 +191,11 @@ func storageDeclarations(in []storage.Declaration) []apitypes.StorageDeclaration
 	return out
 }
 func storageImage(i storage.Image) apitypes.StorageImage {
-	return apitypes.StorageImage{ID: i.ID, Tags: nonNull(i.Tags), Digests: nonNull(i.Digests), Created: i.Created, Size: i.Size, SharedSize: i.SharedSize, Containers: storageConsumers(i.Containers), DeclaredBy: storageDeclarations(i.DeclaredBy), Dangling: i.Dangling, Status: i.Status}
+	out := apitypes.StorageImage{ID: i.ID, Tags: nonNull(i.Tags), Digests: nonNull(i.Digests), Created: i.Created, Size: i.Size, SharedSize: i.SharedSize, Containers: storageConsumers(i.Containers), DeclaredBy: storageDeclarations(i.DeclaredBy), Dangling: i.Dangling, Status: i.Status}
+	if i.Protection != nil {
+		out.Protection = &apitypes.StorageProtection{Reason: i.Protection.Reason, Stack: i.Protection.Stack}
+	}
+	return out
 }
 func storageVolume(v storage.Volume) apitypes.StorageVolume {
 	out := apitypes.StorageVolume{Name: v.Name, Driver: v.Driver, Scope: v.Scope, Project: v.Project, CreatedAt: v.CreatedAt, Labels: nonNullMap(v.Labels), Size: v.Size, RefCount: v.RefCount, SizesPending: v.SizesPending, Containers: storageConsumers(v.Containers), DeclaredBy: storageDeclarations(v.DeclaredBy), Status: v.Status}

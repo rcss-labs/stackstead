@@ -22,6 +22,8 @@ type Inputs struct {
 	DF                 map[engine.DFKind]DFReading
 	Stacks             []StackDeclarations
 	RegisteredProjects map[string]string // Compose project -> registered stack name
+	Rollbacks          []RollbackImage
+	RollbacksUnknown   bool // the rollback records could not be read
 }
 
 type Consumer struct{ ContainerID, Name, State, Project, Service, Stack string }
@@ -37,6 +39,7 @@ type Image struct {
 	DeclaredBy       []Declaration
 	Dangling         bool
 	Status           string
+	Protection       *Protection
 }
 
 type Volume struct {

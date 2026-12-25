@@ -100,6 +100,9 @@ func Classify(in Inputs) Inventory {
 			row.DeclaredBy = append(row.DeclaredBy, imageDeclarations[normalizeReference(ref)]...)
 		}
 		row.DeclaredBy = sortedDeclarations(row.DeclaredBy)
+		if r, ok := rollbackOf(in.Rollbacks, row.ID); ok {
+			row.Protection = &Protection{Reason: "rollback", Stack: r.Stack}
+		}
 		out.Images = append(out.Images, row)
 	}
 	for _, volume := range in.Volumes {
@@ -137,6 +140,14 @@ func Classify(in Inputs) Inventory {
 	out.TopContainers = append(out.TopContainers, out.Containers[:min(5, len(out.Containers))]...)
 	out.Totals = inventoryTotals(in, out)
 	return out
+}
+
+func rollbackOf(images []RollbackImage, id string) (RollbackImage, bool) {
+	i := slices.IndexFunc(images, func(r RollbackImage) bool { return r.ID == id })
+	if i < 0 {
+		return RollbackImage{}, false
+	}
+	return images[i], true
 }
 
 func usageLoaded(in Inputs, kind engine.DFKind) bool {
@@ -272,7 +283,7 @@ func inventoryTotals(in Inputs, out Inventory) map[engine.DFKind]KindTotals {
 			total.Count = len(out.Images)
 			for _, image := range out.Images {
 				size.add(image.Size)
-				if image.Status == "dangling" {
+				if image.Status == "dangling" && image.Protection == nil {
 					if image.Size == nil || image.SharedSize == nil {
 						reclaim.add(nil)
 					} else {

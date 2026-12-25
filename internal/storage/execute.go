@@ -100,7 +100,11 @@ func (s *Service) executePlan(ctx context.Context, e CleanupEngine, p Plan, user
 				} else {
 					in.Images = []engine.Image{i.Image}
 					row := Classify(in).Images[0]
-					if len(row.Containers) > 0 {
+					if in.RollbacksUnknown {
+						result, detail = "skipped", "rollback records unavailable"
+					} else if row.Protection != nil {
+						result, detail = "skipped", "now kept to roll back stack "+row.Protection.Stack
+					} else if len(row.Containers) > 0 {
 						result, detail = "skipped", "now "+consumerReason(row.Containers)
 					} else if newlyDeclared(row.DeclaredBy, item.declarations) != "" {
 						result, detail = "skipped", "now declared by stack "+newlyDeclared(row.DeclaredBy, item.declarations)
