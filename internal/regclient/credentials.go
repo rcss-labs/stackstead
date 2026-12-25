@@ -138,6 +138,9 @@ func (s *dockerConfigStore) load() (dockerConfig, error) {
 	}
 	defer file.Close()
 	body, err := io.ReadAll(io.LimitReader(file, maxDockerConfig+1))
+	if err == nil && len(bytes.TrimSpace(body)) == 0 {
+		return config, nil // as Docker does
+	}
 	if err != nil || len(body) > maxDockerConfig || json.Unmarshal(body, &config) != nil {
 		return dockerConfig{}, fmt.Errorf("cannot read the docker config %s: not a valid config file", path)
 	}

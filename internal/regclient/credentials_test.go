@@ -251,3 +251,10 @@ func TestHubLoginOnlyUnderDockersKey(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyDockerConfigFileMeansAnonymous(t *testing.T) {
+	_, ok, err := regclient.NewDockerConfigStore(configDir(t, ""), nil).Get(ctx, "registry.test")
+	if err != nil || ok {
+		t.Errorf("Get = %v, %v", ok, err)
+	}
+}
