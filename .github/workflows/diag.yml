@@ -26,13 +26,20 @@ jobs:
           go-version-file: go.mod
       - run: docker version && docker compose version
       - run: go test -tags e2e -c -o /tmp/e2e.test ./cmd/stackstead/
-      - name: Loop with cold caches, as in a fresh CI job
+      - name: Loop under CPU load, which stretches the time between create and start
         run: |
           fail=0
           cd cmd/stackstead
-          for i in $(seq 12); do
-            sudo systemctl restart docker
+          docker pull -q nginx:alpine
+          load=$(( (${{ matrix.shard }} - 1) % 4 * $(nproc) ))
+          for i in $(seq $load); do yes >/dev/null & done
+          for i in $(seq 25); do
+            if [ $((i % 5)) = 1 ]; then
+              sudo systemctl reset-failed docker.service docker.socket || true
+              sudo systemctl restart docker
+            fi
             sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
-            /tmp/e2e.test -test.count=1 -test.timeout 400s -test.run '^(TestE2ECLIDocker|TestE2EBackupRestore)$' -test.v || fail=1
+            /tmp/e2e.test -test.count=1 -test.timeout 400s -test.run '^TestE2EBackupRestore$' -test.v || fail=1
           done
+          kill $(jobs -p) || true
           exit $fail
