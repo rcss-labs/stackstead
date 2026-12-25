@@ -110,16 +110,34 @@ func (s *Service) evaluate(ctx context.Context) {
 			inc.Severity, inc.Message = a.Severity, a.Message
 		}
 		if !known && inc.Kind == KindRestartLoop {
-			if at, ok := s.stops[inc.Stack]; ok && s.deps.Now().Sub(at) < restartLag {
+			if st, ok := s.stops[inc.Stack]; ok && s.deps.Now().Sub(st.at) < restartLag {
 				// The restarts were before the stop.
 				now := s.deps.Now()
-				inc.State, inc.FirstSeen, inc.ChangedAt = StateStopped, now, now
+				inc.State, inc.FirstSeen, inc.ChangedAt, inc.ResumedAt = StateStopped, now, now, st.resumed
 			}
+		}
+		if active {
+			inc = resumeLoop(inc, a.Restarts, rule.RestartThreshold, s.deps.Now())
 		}
 		judged[key] = true
 		s.stepLocked(ctx, inc, known, active, rule)
 	}
 	s.resendLocked(ctx, judged)
+}
+
+// resumeLoop lets a silenced restart loop be reported again once its stack has
+// been started and the count has grown by another threshold. Without it the
+// loop would stay silent until the old restarts are a day old.
+func resumeLoop(inc Incident, restarts, threshold int, now time.Time) Incident {
+	switch {
+	case inc.State != StateStopped || inc.ResumedAt.IsZero() || now.Sub(inc.ResumedAt) < restartLag:
+		// Not started again, or restarts from before may still be missing.
+	case inc.RestartBase == 0 || restarts < inc.RestartBase:
+		inc.RestartBase = restarts
+	case restarts-inc.RestartBase >= threshold:
+		inc.State, inc.ResumedAt, inc.RestartBase = StateClosed, time.Time{}, 0
+	}
+	return inc
 }
 
 // stepLocked advances one incident, persists it and only then sends.
@@ -183,7 +201,8 @@ func (s *Service) stepLocked(ctx context.Context, inc Incident, known, active bo
 
 func sameIncident(a, b Incident) bool {
 	return a.State == b.State && a.Active == b.Active && a.Message == b.Message && a.Severity == b.Severity &&
-		a.ChangedAt.Equal(b.ChangedAt) && a.MutedUntil.Equal(b.MutedUntil) && len(a.FlapChanges) == len(b.FlapChanges)
+		a.ChangedAt.Equal(b.ChangedAt) && a.MutedUntil.Equal(b.MutedUntil) && len(a.FlapChanges) == len(b.FlapChanges) &&
+		a.ResumedAt.Equal(b.ResumedAt) && a.RestartBase == b.RestartBase
 }
 
 // announce queues an open or flapping event for every channel that wants it.
@@ -280,6 +299,7 @@ func (s *Service) loadIncidentsLocked(ctx context.Context) error {
 	for _, i := range list {
 		past(&i.FirstSeen)
 		past(&i.ChangedAt)
+		past(&i.ResumedAt)
 		for n := range i.FlapChanges {
 			past(&i.FlapChanges[n])
 		}
@@ -396,19 +416,24 @@ func (s *Service) eachStopped(ctx context.Context, stack, service string, visit 
 	}
 }
 
+// stop remembers a deliberate stop while restarts from before it may still turn
+// up in the scan.
+type stop struct{ at, resumed time.Time }
+
 // silenceStopped quietens the container problems of a stack that was stopped
 // on purpose. The incidents are kept rather than deleted: a restart loop is
 // still reported for a stopped container, and must not count as new.
 func (s *Service) silenceStopped(ctx context.Context, stack, service string) {
 	s.book.Lock()
 	defer s.book.Unlock()
-	maps.DeleteFunc(s.stops, func(_ string, at time.Time) bool { return s.deps.Now().Sub(at) >= restartLag })
-	s.stops[stack] = s.deps.Now()
+	now := s.deps.Now()
+	maps.DeleteFunc(s.stops, func(_ string, st stop) bool { return now.Sub(st.at) >= restartLag })
+	s.stops[stack] = stop{at: now}
 	s.eachStopped(ctx, stack, service, func(key string, inc Incident) {
 		if inc.State == StateClosed {
 			return
 		}
-		inc.State = StateStopped
+		inc.State, inc.ResumedAt, inc.RestartBase = StateStopped, time.Time{}, 0
 		if err := s.store.SaveIncident(ctx, inc); err != nil {
 			s.log.Warn("save notification incident", "err", err)
 			return
@@ -419,15 +444,29 @@ func (s *Service) silenceStopped(ctx context.Context, stack, service string) {
 	s.deps.Alerts.Invalidate()
 }
 
-// resumeStarted lets a started stack report ill health afresh. Restart loops
-// stay quiet until the count of the old containers drops.
+// resumeStarted lets a started stack report ill health afresh. A restart loop
+// is reported again only for restarts after this start; see resumeLoop.
 func (s *Service) resumeStarted(ctx context.Context, stack, service string) {
 	s.book.Lock()
 	defer s.book.Unlock()
+	now := s.deps.Now()
+	if st, ok := s.stops[stack]; ok {
+		s.stops[stack] = stop{at: st.at, resumed: now}
+	}
 	s.eachStopped(ctx, stack, service, func(key string, inc Incident) {
-		if inc.State == StateStopped && inc.Kind == KindUnhealthy {
-			s.dropIncidentLocked(ctx, key)
+		if inc.State != StateStopped {
+			return
 		}
+		if inc.Kind == KindUnhealthy {
+			s.dropIncidentLocked(ctx, key)
+			return
+		}
+		inc.ResumedAt, inc.RestartBase = now, 0
+		if err := s.store.SaveIncident(ctx, inc); err != nil {
+			s.log.Warn("save notification incident", "err", err)
+			return
+		}
+		s.incidents[key] = inc
 	})
 }
 

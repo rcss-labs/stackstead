@@ -11,8 +11,8 @@ import (
 // Incidents loads every stored incident.
 func (s *Store) Incidents(ctx context.Context) ([]Incident, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT key, kind, severity, stack, service, container, message, state,
-		active, first_seen, opened_at, changed_at, notified_at, flap_changes, muted_until
-		FROM notify_incidents ORDER BY first_seen, key`)
+		active, first_seen, opened_at, changed_at, notified_at, flap_changes, muted_until,
+		resumed_at, restart_base FROM notify_incidents ORDER BY first_seen, key`)
 	if err != nil {
 		return nil, fmt.Errorf("list incidents: %w", err)
 	}
@@ -21,11 +21,12 @@ func (s *Store) Incidents(ctx context.Context) ([]Incident, error) {
 	for rows.Next() {
 		var i Incident
 		var first, changed int64
-		var opened, notified, muted sql.NullInt64
+		var opened, notified, muted, resumed sql.NullInt64
 		var flaps string
 		var times []int64
 		if err := rows.Scan(&i.Key, &i.Kind, &i.Severity, &i.Stack, &i.Service, &i.Container, &i.Message,
-			&i.State, &i.Active, &first, &opened, &changed, &notified, &flaps, &muted); err != nil {
+			&i.State, &i.Active, &first, &opened, &changed, &notified, &flaps, &muted,
+			&resumed, &i.RestartBase); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(flaps), &times); err != nil {
@@ -33,6 +34,7 @@ func (s *Store) Incidents(ctx context.Context) ([]Incident, error) {
 		}
 		i.FirstSeen, i.ChangedAt = time.Unix(first, 0), time.Unix(changed, 0)
 		i.OpenedAt, i.NotifiedAt, i.MutedUntil = fromUnix(opened), fromUnix(notified), fromUnix(muted)
+		i.ResumedAt = fromUnix(resumed)
 		for _, t := range times {
 			i.FlapChanges = append(i.FlapChanges, time.Unix(t, 0))
 		}
@@ -53,14 +55,17 @@ func (s *Store) SaveIncident(ctx context.Context, i Incident) error {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO notify_incidents (key, kind, severity, stack, service, container,
-		message, state, active, first_seen, opened_at, changed_at, flap_changes, muted_until)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		message, state, active, first_seen, opened_at, changed_at, flap_changes, muted_until,
+		resumed_at, restart_base)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET severity = excluded.severity, message = excluded.message,
 		state = excluded.state, active = excluded.active, first_seen = excluded.first_seen,
 		opened_at = excluded.opened_at, changed_at = excluded.changed_at,
-		flap_changes = excluded.flap_changes, muted_until = excluded.muted_until`,
+		flap_changes = excluded.flap_changes, muted_until = excluded.muted_until,
+		resumed_at = excluded.resumed_at, restart_base = excluded.restart_base`,
 		i.Key, i.Kind, i.Severity, i.Stack, i.Service, i.Container, i.Message, i.State, i.Active,
-		i.FirstSeen.Unix(), toUnix(i.OpenedAt), i.ChangedAt.Unix(), string(flaps), toUnix(i.MutedUntil))
+		i.FirstSeen.Unix(), toUnix(i.OpenedAt), i.ChangedAt.Unix(), string(flaps), toUnix(i.MutedUntil),
+		toUnix(i.ResumedAt), i.RestartBase)
 	return err
 }
 

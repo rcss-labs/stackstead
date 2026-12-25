@@ -42,6 +42,11 @@ type Incident struct {
 	NotifiedAt          time.Time // zero until a channel accepted the open
 	FlapChanges         []time.Time
 	MutedUntil          time.Time
+
+	// For a restart loop whose stack was stopped and started again: when it
+	// was started, and the count that is old news (0 until known).
+	ResumedAt   time.Time
+	RestartBase int
 }
 
 // Transition is something to send.
@@ -106,7 +111,7 @@ func Step(inc Incident, active bool, rule Effective, now time.Time) (Incident, [
 	switch inc.State {
 	case StateStopped:
 		if !active {
-			inc.State = StateClosed
+			inc.State, inc.ResumedAt, inc.RestartBase = StateClosed, time.Time{}, 0
 		}
 	case "", StateClosed:
 		if !active {

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcss-labs/stackstead/internal/alerts"
 	"github.com/rcss-labs/stackstead/internal/engine"
 	"github.com/rcss-labs/stackstead/internal/stacks"
 )
@@ -348,4 +349,42 @@ func TestLoopFirstCountedAfterADeliberateStopSendsNothing(t *testing.T) {
 	r.alerts.set(alert("restart_loop", "media", "app"), alert("restart_loop", "web", "app"))
 	want(t, r.tick(time.Minute), "1 open restart_loop web/app")
 	want(t, r.tick(time.Hour))
+}
+
+func loopOf(restarts int) alerts.Alert {
+	a := alert("restart_loop", "media", "app")
+	a.Restarts = restarts
+	return a
+}
+
+// After a stop and start of the same containers the old restarts still count.
+// They stay quiet, but a loop that goes on is reported without waiting a day.
+func TestLoopThatResumesAfterStopAndStartIsReported(t *testing.T) {
+	for _, incidentBeforeStop := range []bool{true, false} {
+		r := newRig(t)
+		ctx := context.Background()
+		if incidentBeforeStop {
+			r.alerts.set(loopOf(20))
+			want(t, r.tick(0), "1 open restart_loop media/app")
+		}
+		r.s.handleOperation(ctx, stacks.Operation{Stack: "media", Action: "stop", State: stacks.OpSucceeded})
+		r.s.handleOperation(ctx, stacks.Operation{Stack: "media", Action: "start", State: stacks.OpSucceeded})
+		r.alerts.set(loopOf(25)) // restarts before the stop, counted late
+		want(t, r.tick(time.Minute))
+		want(t, r.tick(2*time.Minute))
+		r2 := restarted(t, r)
+		r2.alerts.set(loopOf(25)) // fixed: it does not go on
+		want(t, r2.tick(time.Hour))
+		r2.alerts.set(loopOf(22)) // old restarts leave the 24 h window
+		want(t, r2.tick(time.Hour))
+		r2.alerts.set(loopOf(24))
+		want(t, r2.tick(time.Minute))
+		r2.alerts.set(loopOf(25)) // three more than 22
+		want(t, r2.tick(time.Minute), "1 open restart_loop media/app")
+		r2.alerts.set(loopOf(40))
+		want(t, r2.tick(time.Hour))
+		r2.alerts.set()
+		want(t, r2.tick(time.Minute))
+		want(t, r2.tick(2*time.Minute), "1 recovered restart_loop media/app")
+	}
 }

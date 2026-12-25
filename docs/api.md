@@ -789,6 +789,15 @@ Recovery hold is 2 minutes; more than 4 changes in 30 minutes send one
 "flapping" message and then nothing until the problem has been stable that
 long. Only `danger` problems and tests make a sound.
 
+Stopping a stack through Stackstead silences its container problems. After it
+is started again, restarts from before still count towards the 24 h total but
+stay quiet: `restart_loop` is sent again once `restartThreshold` more restarts
+were counted, starting about 3 minutes after the start.
+
+An open problem that no channel accepted is tried again every 15 minutes while
+it lasts. An `op_failed` or `recovered` message is not: when its 4 attempts
+(about 6 minutes) fail, or the server stops first, it is lost.
+
 ### Webhook payload
 
 Each event is a `POST` with `User-Agent: stackstead/<version>`, your headers,

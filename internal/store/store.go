@@ -250,7 +250,9 @@ var migrations = []string{
 		changed_at   INTEGER NOT NULL,
 		notified_at  INTEGER,
 		flap_changes TEXT    NOT NULL DEFAULT '[]',
-		muted_until  INTEGER
+		muted_until  INTEGER,
+		resumed_at   INTEGER,
+		restart_base INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE TABLE notify_incident_channels (
 		incident_key TEXT    NOT NULL REFERENCES notify_incidents(key) ON DELETE CASCADE,

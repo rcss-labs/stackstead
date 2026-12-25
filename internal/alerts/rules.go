@@ -111,6 +111,7 @@ func containerAlerts(d stacks.Detail, registered bool, c engine.Container, resta
 	}
 	if restarts >= restartThreshold(base.Stack, base.Service) {
 		add(KindRestartLoop, SeverityWarning, fmt.Sprintf("%s restarted %d times in 24h", label, restarts))
+		out[len(out)-1].Restarts = restarts
 	}
 	return out
 }

@@ -45,6 +45,8 @@ type Alert struct {
 	// MemLimit is 0 when the container has no memory limit.
 	ExitCode *int
 	MemLimit int64
+	// Restarts in the last 24 h, set only on restart_loop alerts.
+	Restarts int
 
 	subject string // set by Engine; distinguishes alerts that share the other names
 }
