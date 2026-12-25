@@ -201,7 +201,7 @@ export function NotificationsTab({ stackName, onData }: { stackName: string; onD
           >
             <span>
               {overridden && <span className={styles.dot} aria-hidden="true" />}
-              {state} {detailText(kind, cell)}
+              {[state, detailText(kind, cell)].filter(Boolean).join(' · ')}
             </span>
             <span className={styles.origin}>{origin}</span>
           </button>
@@ -214,7 +214,7 @@ export function NotificationsTab({ stackName, onData }: { stackName: string; onD
     <div className={styles.tab}>
       {off && (
         <Banner kind="info" title="Notifications are off. Add a channel in Settings.">
-          <Link to="/settings/notifications">Open notification settings</Link>
+          <Link className={styles.link} to="/settings/notifications">Open notification settings</Link>
         </Banner>
       )}
       {error && (

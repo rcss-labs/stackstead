@@ -1,7 +1,7 @@
 .publicUrl { display: flex; flex-direction: column; gap: 8px; }
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px; border: 1px solid var(--border); border-radius: 7px; }
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.main { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .name { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
 .meta { color: var(--muted); font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
@@ -10,17 +10,24 @@
 .failed summary { cursor: pointer; }
 .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
-.result { font-size: 12px; overflow-wrap: anywhere; }
+.result { flex-basis: 100%; font-size: 12px; overflow-wrap: anywhere; }
+.result[data-ok='false'] { color: var(--danger); }
+.hint { color: var(--muted); font-size: 12px; }
 .form { display: flex; flex-direction: column; gap: var(--space-3); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
-.stored { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.storedLabel { font-size: 12.5px; font-weight: 500; }
+.stored { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.storedLabel { flex-basis: 100%; font-size: 12.5px; font-weight: 500; }
 .chats { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; }
-.chats label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chats label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.chatMeta { display: block; color: var(--muted); font-size: 12px; font-family: var(--mono); }
 .deliveries { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; font-family: var(--mono); }
 .deliveries li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .deliveries li[data-ok='false'] { color: var(--danger); }
 
 @media (max-width: 759px) {
   .toggle, .chats label { min-height: 40px; }
+  .toggle { flex-basis: 100%; }
+  .failed summary, .deliveriesBox summary { padding-block: 12px; }
+  /* Name and value are too narrow side by side; .form outranks ListEditor's own input rule. */
+  .form input.headerInput { flex-basis: 100%; }
 }

@@ -125,14 +125,19 @@ export function AlertRulesCard() {
                       {optIn && <span className={styles.note}>off by default</span>}
                     </th>
                     <td data-label="Enabled">
-                      <input type="checkbox" aria-label={`${id} enabled`} checked={own.enabled ?? base.enabled} onChange={(e) => void save(id, { ...own, enabled: e.target.checked })} />
-                      {resetButton('enabled', 'enabled')}
+                      <div className={styles.value}>
+                        <label className={styles.check}>
+                          <input type="checkbox" aria-label={`${id} enabled`} checked={own.enabled ?? base.enabled} onChange={(e) => void save(id, { ...own, enabled: e.target.checked })} />
+                        </label>
+                        {resetButton('enabled', 'enabled')}
+                      </div>
                     </td>
                     {COLUMNS.map((column) => {
                       const fields = column.fields.filter((f) => supported.includes(f));
                       return (
-                        <td key={column.label} data-label={column.label}>
+                        <td key={column.label} data-label={column.label} data-empty={fields.length === 0}>
                           {fields.length === 0 && <span className={styles.note}>—</span>}
+                          <div className={styles.values} data-inline={column.label === 'Flapping'}>
                           {fields.map((field) => {
                             const label = FIELD_INFO[field].label.toLowerCase().replace('gib', 'GiB');
                             return (
@@ -145,6 +150,7 @@ export function AlertRulesCard() {
                               </span>
                             );
                           })}
+                          </div>
                         </td>
                       );
                     })}

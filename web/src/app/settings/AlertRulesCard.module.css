@@ -5,13 +5,16 @@
 .card.card > footer { order: 2; margin: 0; }
 .scroll { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.table th, .table td { padding: 6px 8px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }
+.table th, .table td { padding: 6px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }
 .table thead th { border-top: 0; color: var(--muted); font-weight: 500; }
 .kind { display: block; font-family: var(--mono); font-weight: 600; }
 .note { display: block; color: var(--muted); font-weight: 400; }
-.value { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.values { display: flex; flex-direction: column; gap: 4px; }
+.values[data-inline='true'] { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.value { display: flex; align-items: center; gap: 5px; }
+.check { display: inline-flex; align-items: center; min-height: 30px; }
 .input {
-  width: 4.5rem;
+  width: 3.75rem;
   height: 30px;
   padding: 0 8px;
   background: var(--bg);
@@ -24,9 +27,12 @@
 .input[aria-invalid='true'] { border-color: var(--danger); }
 
 @media (max-width: 759px) {
-  .table, .table tbody, .table tr, .table th, .table td { display: block; }
+  .table, .table tbody, .table th, .table td { display: block; }
   .table thead { display: none; }
-  .table tr { margin-bottom: 10px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; }
+  .table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; }
+  .table th, .table td[data-label='Flapping'], .table td[data-label='Threshold'] { grid-column: 1 / -1; }
+  .table td[data-empty='true'] { display: none; }
+  .check { min-width: 44px; min-height: 44px; }
   .table th, .table td { border-top: 0; }
   .table td::before { content: attr(data-label); display: block; color: var(--muted); }
   .input { height: 44px; font-size: 16px; }

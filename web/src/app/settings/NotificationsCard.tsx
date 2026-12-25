@@ -85,7 +85,7 @@ function LastResult({ channel }: { channel: NotifyChannel }) {
 
 function Deliveries({ recent, channels, onOpen }: { recent: NotifyDelivery[]; channels: NotifyChannel[]; onOpen(): void }) {
   return (
-    <details onToggle={(e) => e.currentTarget.open && onOpen()}>
+    <details className={styles.deliveriesBox} onToggle={(e) => e.currentTarget.open && onOpen()}>
       <summary>Recent deliveries</summary>
       {recent.length === 0 ? (
         <p className={styles.meta}>Nothing sent since the server started.</p>
@@ -113,7 +113,7 @@ export function NotificationsCard() {
   const [deleting, setDeleting] = useState<NotifyChannel>();
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState<string>();
-  const [results, setResults] = useState<Record<number, string>>({});
+  const [results, setResults] = useState<Record<number, { ok: boolean; text: string }>>({});
 
   const loadStatus = useCallback(() => {
     // Only the delivery list depends on it, so a failure leaves the channels usable.
@@ -134,11 +134,11 @@ export function NotificationsCard() {
   async function test(channel: NotifyChannel) {
     setBusy(`test-${channel.id}`);
     setResults(({ [channel.id]: _stale, ...rest }) => rest);
-    let result = 'Test sent';
+    let result = { ok: true, text: 'Test sent' };
     try {
       await api.test(testBodyOf(channel));
     } catch (e) {
-      result = messageOf(e);
+      result = { ok: false, text: messageOf(e) };
     }
     setResults((prev) => ({ ...prev, [channel.id]: result }));
     setBusy(undefined);
@@ -207,11 +207,6 @@ export function NotificationsCard() {
                 <Tag>{SEVERITY_CHIP[channel.minSeverity]}</Tag>
               </span>
               <LastResult channel={channel} />
-              {results[channel.id] !== undefined && (
-                <span className={styles.result} role="status">
-                  {results[channel.id]}
-                </span>
-              )}
             </div>
             <div className={styles.cluster}>
               <label className={styles.toggle}>
@@ -228,6 +223,11 @@ export function NotificationsCard() {
                 Delete
               </Button>
             </div>
+            {results[channel.id] && (
+              <span className={styles.result} data-ok={results[channel.id].ok} role="status">
+                {results[channel.id].text}
+              </span>
+            )}
           </li>
         ))}
       </ul>

@@ -191,7 +191,7 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
         </Field>
         {type === 'telegram' ? (
           <>
-            <p className={styles.meta}>Create a bot with @BotFather, send it a message, then press Find chat.</p>
+            <p className={styles.hint}>Create a bot with @BotFather, send it a message, then press Find chat.</p>
             <SecretField label="Bot token" id={`${uid}-token`} stored={stored?.botToken} value={botToken} onChange={setBotToken} />
             <Field label="Chat id" id={`${uid}-chat`} mono hint="A numeric id or @channelname.">
               {(c) => <input {...c} value={chatId} onChange={(e) => setChatId(e.target.value)} />}
@@ -213,7 +213,10 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
                 {chats.map((chat) => (
                   <label key={chat.id}>
                     <input type="radio" name={`${uid}-chats`} checked={chatId === String(chat.id)} onChange={() => setChatId(String(chat.id))} />
-                    {chat.title} <span className={styles.meta}>{`${chat.type} · ${chat.id}`}</span>
+                    <span>
+                      {chat.title}
+                      <span className={styles.chatMeta}>{`${chat.type} · ${chat.id}`}</span>
+                    </span>
                   </label>
                 ))}
               </fieldset>
@@ -266,8 +269,9 @@ export function ChannelDialog({ channel, onSaved, onClose }: { channel?: NotifyC
                 const info = stored?.headers?.[header.name];
                 return (
                   <>
-                    <input aria-label={`Header ${i + 1} name`} value={header.name} placeholder="name" spellCheck={false} onChange={(e) => update({ ...header, name: e.target.value })} />
+                    <input className={styles.headerInput} aria-label={`Header ${i + 1} name`} value={header.name} placeholder="name" spellCheck={false} onChange={(e) => update({ ...header, name: e.target.value })} />
                     <input
+                      className={styles.headerInput}
                       aria-label={`Header ${i + 1} value`}
                       type="password"
                       autoComplete="new-password"
