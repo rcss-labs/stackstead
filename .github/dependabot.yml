@@ -1,15 +1,29 @@
-# Keeps SHA-pinned actions and pinned Go, npm modules current with weekly update PRs.
+# Keeps SHA-pinned actions, Go modules and npm packages current with weekly update PRs. Minor and
+# patch updates arrive as one PR per ecosystem; major updates stay separate, one PR each.
+# Pins Dependabot cannot see (Go floor, nfpm, govulncheck) are watched by workflows/pins.yml.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    groups:
+      go-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /web
     schedule:
       interval: weekly
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
