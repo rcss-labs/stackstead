@@ -630,3 +630,23 @@ func TestCancelledContextIsReported(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestInsecureRegistryWithUntrustedCertificateUsesTLS(t *testing.T) {
+	s := fakeTLS(t)
+	s.Auth, s.Username, s.Password = regtest.AuthBearer, "bob", "fake-password"
+	digest, _ := s.PutImage("app", "1", regtest.Image{})
+	// Loopback counts as insecure, as in Docker, so the certificate is not checked.
+	got, err := regclient.NewClient(regclient.Options{Credentials: login}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+	if err != nil || got != digest {
+		t.Errorf("insecure registry: %q, %v; want %q", got, err, digest)
+	}
+
+	verifying := dialTo(map[string]*regtest.Server{"registry.test": s})
+	verifying.TLSClientConfig = nil
+	before := len(s.Requests())
+	_, err = regclient.NewClient(regclient.Options{Transport: verifying}).HeadDigest(ctx, ref(t, "registry.test/app:1"))
+	wantKind(t, err, regclient.KindNetwork)
+	if len(s.Requests()) != before {
+		t.Error("a registry that is not insecure was used with an untrusted certificate")
+	}
+}

@@ -40,7 +40,8 @@ type Options struct {
 	// Credentials may be nil for anonymous access.
 	Credentials CredentialStore
 	// Insecure reports whether the daemon treats registry (Reference.Registry)
-	// as insecure, which allows plain HTTP to it. Loopback is always allowed.
+	// as insecure, which allows plain HTTP and untrusted certificates for it.
+	// Loopback is always allowed.
 	// It may be called concurrently.
 	Insecure func(registry string) bool
 	// UserAgent defaults to "stackstead/<version>".
@@ -86,7 +87,7 @@ func NewClient(opts Options) *Client {
 		blocked:   map[string]time.Time{},
 		remaining: map[string]int{},
 	}
-	c.http = &http.Client{Transport: opts.Transport, CheckRedirect: c.checkRedirect}
+	c.http = &http.Client{Transport: newTLSTransport(opts.Transport), CheckRedirect: c.checkRedirect}
 	return c
 }
 

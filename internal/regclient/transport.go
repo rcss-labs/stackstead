@@ -42,6 +42,34 @@ type redirectKey struct{}
 type redirectRule struct {
 	follow    bool
 	allowHTTP bool
+	anyCert   bool // the registry is insecure: do not verify certificates
+}
+
+// tlsTransport skips certificate verification for requests made on behalf of
+// an insecure registry, as the daemon does. The alternative would be to send
+// the same credentials over plain HTTP.
+type tlsTransport struct {
+	verified, unverified http.RoundTripper
+}
+
+func newTLSTransport(base http.RoundTripper) http.RoundTripper {
+	transport, ok := base.(*http.Transport)
+	if !ok {
+		return base
+	}
+	unverified := transport.Clone()
+	if unverified.TLSClientConfig == nil {
+		unverified.TLSClientConfig = &tls.Config{}
+	}
+	unverified.TLSClientConfig.InsecureSkipVerify = true
+	return tlsTransport{verified: transport, unverified: unverified}
+}
+
+func (t tlsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if rule, _ := req.Context().Value(redirectKey{}).(redirectRule); rule.anyCert {
+		return t.unverified.RoundTrip(req)
+	}
+	return t.verified.RoundTrip(req)
 }
 
 var errorCodePattern = regexp.MustCompile(`^[A-Z_]{1,40}$`)
@@ -193,6 +221,7 @@ func (c *Client) roundTrip(ctx context.Context, ref Reference, rule redirectRule
 	if err := c.limited(ref.Registry); err != nil {
 		return nil, err
 	}
+	rule.anyCert = c.insecure(ref.Registry)
 	requestCtx, cancel := context.WithTimeout(withRedirects(ctx, rule), requestTimeout)
 	defer cancel()
 	req, err := build(requestCtx)
