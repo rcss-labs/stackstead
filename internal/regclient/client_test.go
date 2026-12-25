@@ -802,3 +802,63 @@ func TestTokenServerOutageIsNotAnAuthError(t *testing.T) {
 		t.Errorf("Msg = %q, but logging in does not help", e.Msg)
 	}
 }
+
+func TestCachedTokenStaysWithItsRegistryAndRepository(t *testing.T) {
+	first, second := fake(t), fake(t)
+	for _, s := range []*regtest.Server{first, second} {
+		s.Auth = regtest.AuthBearer
+		s.PutImage("app", "1", regtest.Image{})
+		s.PutImage("other", "1", regtest.Image{})
+	}
+	c := regclient.NewClient(regclient.Options{})
+	for _, name := range []string{first.Host() + "/app:1", first.Host() + "/other:1", second.Host() + "/app:1"} {
+		if _, err := c.HeadDigest(ctx, ref(t, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first request for each repository of each registry carries no token yet.
+	seen := map[string]bool{}
+	for _, r := range append(first.Requests(), second.Requests()...) {
+		if key := r.Host + r.Path; r.Path != "/token" && !seen[key] {
+			seen[key] = true
+			if r.Header.Get("Authorization") != "" {
+				t.Errorf("%s got a token issued for something else", key)
+			}
+		}
+	}
+}
+
+func TestTokenRealmOfRedirectTargetGetsNoCredentials(t *testing.T) {
+	registry, cdn := fakeTLS(t), fakeTLS(t)
+	cdn.Auth = regtest.AuthBearer
+	registry.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		http.Redirect(w, r, "https://cdn.test"+r.URL.Path, http.StatusTemporaryRedirect)
+		return true
+	}
+	servers := map[string]*regtest.Server{"registry.test": registry, "cdn.test": cdn}
+	c := regclient.NewClient(regclient.Options{Credentials: login, Transport: dialTo(servers)})
+	_, err := c.HeadDigest(ctx, ref(t, "registry.test/app:1"))
+	wantKind(t, err, regclient.KindAuth)
+	if count(cdn, "GET", "/token") != 0 {
+		t.Errorf("the login was sent to a realm the redirect target chose: %+v", cdn.Requests())
+	}
+}
+
+func TestAuthorizationDroppedOnRedirectToPlainHTTP(t *testing.T) {
+	w := newInsecureWorld(t)
+	w.secure.Auth, w.secure.Username, w.secure.Password = regtest.AuthBasic, "bob", "fake-password"
+	w.secure.Intercept = func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") == "" {
+			return false
+		}
+		http.Redirect(rw, r, "http://registry.test"+r.URL.Path, http.StatusTemporaryRedirect)
+		return true
+	}
+	if _, err := w.client.HeadDigest(ctx, ref(t, "registry.test/app:1")); err != nil {
+		t.Fatal(err)
+	}
+	reqs := w.plain.Requests()
+	if len(reqs) != 1 || reqs[0].Header.Get("Authorization") != "" {
+		t.Errorf("plain HTTP requests = %+v, want one without Authorization", reqs)
+	}
+}
