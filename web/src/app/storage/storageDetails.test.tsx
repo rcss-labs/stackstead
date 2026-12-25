@@ -147,6 +147,16 @@ describe('Storage detail screens', () => {
     expect(fake.calls.filter((c) => c.path === '/api/storage/images/aaaaaaaaaaaa')).toHaveLength(1);
   });
 
+  it('says why a rollback image cannot be deleted', async () => {
+    fake = installFakeFetch({
+      'GET /api/storage/images/aaaaaaaaaaaa': { body: imageDetail({ tags: ['redis:7', 'stackstead-rollback/media/db:previous'], protection: { reason: 'rollback', stack: 'media' } }) },
+    });
+    mountAt('/storage/images/aaaaaaaaaaaa');
+    await screen.findByText('unused · protected');
+    expect(screen.getByRole('button', { name: 'Delete' }).title).toBe('kept to roll back stack media');
+    expect(screen.getByRole('link', { name: 'media' }).getAttribute('href')).toBe('/stacks/media');
+  });
+
   it.each(['image', 'volume'])('unknown %s has not found and matching back link', async (kind) => {
     fake = installFakeFetch({});
     mountAt(kind === 'image' ? '/storage/images/aaaaaaaaaaaa' : '/storage/volumes/missing');

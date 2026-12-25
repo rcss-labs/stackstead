@@ -26,9 +26,11 @@ export interface UpdateItem {
   service: string;
   image: string;
   policy: UpdatePolicy;
-  /** off, pinned, build_only, not_deployed, local_only, library, up_to_date, update_available, skipped, error. */
+  /** off, pinned, build_only, not_deployed, local_only, library, unchecked, up_to_date, update_available, skipped, error. */
   status: string;
   hasHealthcheck: boolean | null;
+  /** The longest the health gate waits; null or absent when the server cannot tell. */
+  healthTimeoutSeconds?: number | null;
   current: ImageInfo | null;
   available: ImageInfo | null;
   releaseUrl?: string;

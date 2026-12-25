@@ -21,6 +21,23 @@ describe('statusTags', () => {
     expect(tag).toMatchObject({ text: 'not found', tone: 'danger', title: 'manifest unknown' });
   });
 
+  it('counts a service that has not been checked yet as not checked', () => {
+    const item = updateItem({ status: 'unchecked', available: null });
+    expect(texts(item)).toEqual(['not checked yet']);
+    expect(matchesChip(item, 'unchecked')).toBe(true);
+  });
+
+  it('says what each registry error means', () => {
+    const label = (errorKind: string) => texts(updateItem({ status: 'error', errorKind }))[0];
+    expect(['auth', 'not_found', 'rate_limited', 'network', 'protocol'].map(label)).toEqual([
+      'login needed',
+      'not found',
+      'rate limited',
+      'registry unreachable',
+      'registry error',
+    ]);
+  });
+
   it('keeps the earlier result beside a rate limit', () => {
     expect(texts(updateItem({ errorKind: 'rate_limited', error: 'try later' }))).toEqual(['update available', 'rate limited']);
   });

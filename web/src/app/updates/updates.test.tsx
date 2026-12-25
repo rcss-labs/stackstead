@@ -38,7 +38,7 @@ describe('Updates screen', () => {
     expect(chips.getByRole('button', { name: 'Not checked1' })).toBeTruthy();
     expect(within(row('media proxy')).getByText('pinned, not checked')).toBeTruthy();
     expect(within(row('media db')).getByText('newer: 17.0')).toBeTruthy();
-    expect(within(row('web cache')).getByText('auth').closest('[title]')!.getAttribute('title')).toBe('log in first');
+    expect(within(row('web cache')).getByText('login needed').closest('[title]')!.getAttribute('title')).toBe('log in first');
     expect(within(screen.getByRole('region', { name: 'Stack media' })).getByRole('link', { name: 'media' }).getAttribute('href')).toBe('/stacks/media');
     // Notify is shown but not updatable here.
     expect(within(row('web app')).queryByRole('button', { name: 'Update app' })).toBeNull();

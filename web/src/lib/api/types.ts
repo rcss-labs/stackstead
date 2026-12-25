@@ -617,6 +617,8 @@ export interface StorageImage {
   containers: StorageConsumer[];
   declaredBy: StorageDeclaration[];
   dangling: boolean;
+  /** Set on an image kept to roll back a service; absent on servers without image updates. */
+  protection?: StorageProtection | null;
   status: string;
 }
 

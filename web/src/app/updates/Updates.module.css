@@ -8,8 +8,29 @@
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.search { width: 220px; max-width: 100%; height: 32px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.row select, .menuBody select { height: 28px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.side { display: inline-block; white-space: nowrap; }
+
+/* The same fields as Field and the other screens' search boxes. */
+.search,
+.row select,
+.menuBody select {
+  height: 32px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius);
+}
+.search { width: 240px; max-width: 100%; }
+:is(.search, .row select, .menuBody select):focus-visible {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
 
 .card {
   background: var(--surface);
@@ -25,7 +46,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, 1.4fr) 96px minmax(0, 1.6fr);
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.3fr) 92px minmax(0, 2.3fr);
   gap: 12px;
   align-items: center;
   padding: 9px 14px;
@@ -36,8 +57,10 @@
 .row > * { min-width: 0; }
 .mono { font-family: var(--mono); font-size: 12.5px; }
 .service { overflow-wrap: anywhere; }
-.image { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image { overflow-wrap: anywhere; }
 .status, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.actions { column-gap: 2px; }
+.row .actions button { padding-inline: 6px; }
 .policy { width: 100%; }
 .muted { margin: 0; font-size: 12.5px; color: var(--muted); }
 .warning { font-size: 12.5px; color: var(--warning); }
@@ -65,10 +88,9 @@
   .columns { display: none; }
   .row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
   .image, .versions, .actions { grid-column: 1 / -1; }
-  .image { white-space: normal; overflow-wrap: anywhere; }
   .actions:empty { display: none; }
-  .actions button, .policy { min-height: 44px; }
-  .search { width: 100%; height: 40px; }
+  .actions button { min-height: 44px; }
+  .search, .row select { width: 100%; height: 46px; font-size: 16px; }
 }
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
@@ -94,4 +116,5 @@
 
 @media (max-width: 759px) {
   .menu summary { line-height: 42px; padding: 0 14px; }
+  .menuBody select { height: 46px; font-size: 16px; }
 }

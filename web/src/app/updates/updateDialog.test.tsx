@@ -36,6 +36,29 @@ describe('update dialog', () => {
     expect(h.calls('POST', '/api/stacks/media/updates')[0]!.body).toEqual({ services: [{ service: 'db' }, { service: 'jellyfin' }], autoRollback: true });
   });
 
+  it('says how long the healthcheck may take when the server knows', async () => {
+    const data = updates([
+      updateItem({ service: 'db', healthTimeoutSeconds: 180 }),
+      updateItem({ healthTimeoutSeconds: 95 }),
+      updateItem({ service: 'web', healthTimeoutSeconds: null }),
+    ]);
+    const { dialog } = await openAll({}, data);
+    const text = (name: string) => dialog().getByText(name, { selector: 'strong' }).closest('li')!.textContent;
+    expect(text('db')).toContain('Waits for healthcheck (up to 3m)');
+    expect(text('jellyfin')).toContain('Waits for healthcheck (up to 1m 35s)');
+    expect(text('web')).toMatch(/Waits for healthcheck$/);
+  });
+
+  it('mentions the order only when several services update', async () => {
+    const { dialog, user } = await openAll({}, updates([updateItem()]));
+    expect(dialog().getByText('Pulls and recreates this service.')).toBeTruthy();
+    await user.click(dialog().getByRole('button', { name: 'Cancel' }));
+    h.data = two();
+    h.announce();
+    await user.click(await screen.findByRole('button', { name: 'Update all (2)' }));
+    expect(dialog().getByText('Pulls and recreates 2 services, one at a time in this order.')).toBeTruthy();
+  });
+
   it('sends autoRollback false when unchecked and keeps a refusal in the dialog', async () => {
     const { user, dialog } = await openAll({ 'POST /api/stacks/media/updates': { status: 409, body: { error: 'another operation is running' } } });
     await user.click(dialog().getByRole('checkbox', { name: 'Auto-rollback' }));

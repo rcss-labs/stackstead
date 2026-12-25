@@ -1,5 +1,6 @@
 // Pure rules of the image update screens.
 import type { NewerTags, UpdateItem } from '$lib/api/updates';
+import { formatDuration } from '$lib/format';
 
 export interface StatusTag {
   text: string;
@@ -17,6 +18,15 @@ const STATUS: Record<string, [string, StatusTag['tone']]> = {
   library: ['library', 'muted'],
   off: ['off', 'muted'],
   skipped: ['skipped', 'muted'],
+  unchecked: ['not checked yet', 'muted'],
+};
+
+const ERRORS: Record<string, string> = {
+  auth: 'login needed',
+  not_found: 'not found',
+  rate_limited: 'rate limited',
+  network: 'registry unreachable',
+  protocol: 'registry error',
 };
 
 const words = (slug: string) => slug.replaceAll('_', ' ');
@@ -33,7 +43,7 @@ export function newerTagList(item: Pick<UpdateItem, 'newerTags'>): { tag: string
 
 export function statusTags(item: UpdateItem): StatusTag[] {
   const error: StatusTag | undefined = item.errorKind
-    ? { text: words(item.errorKind), tone: item.errorKind === 'rate_limited' ? 'warning' : 'danger', title: item.error }
+    ? { text: ERRORS[item.errorKind] ?? words(item.errorKind), tone: item.errorKind === 'rate_limited' ? 'warning' : 'danger', title: item.error }
     : undefined;
   if (item.status === 'error') return [error ?? { text: 'error', tone: 'danger', title: item.error }];
   const newest = newerTagList(item)[0];
@@ -51,7 +61,7 @@ export const CHIPS = [
 ] as const;
 export type ChipId = (typeof CHIPS)[number]['id'];
 
-const UNCHECKED = new Set(['pinned', 'build_only', 'local_only', 'off', 'library']);
+const UNCHECKED = new Set(['pinned', 'build_only', 'local_only', 'off', 'library', 'unchecked']);
 
 export function matchesChip(item: UpdateItem, chip: ChipId): boolean {
   switch (chip) {
@@ -97,6 +107,9 @@ export function executionOrder(services: readonly string[], depsOf: (service: st
   }
   return out;
 }
+
+/** "3m", "1m 35s", "45s". */
+export const timeoutText = (seconds: number) => formatDuration(seconds * 1000).replace(/ 0s$/, '');
 
 /** The command is meant to be pasted into a shell, so only a plain host name is put in it. */
 export function loginCommand(image: string): string {

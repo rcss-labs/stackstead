@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { UpdateItem, UpdateRequest, ServiceTarget } from '$lib/api/updates';
-import { executionOrder, shortDigest } from '$lib/updates/updates';
+import { executionOrder, shortDigest, timeoutText } from '$lib/updates/updates';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Spinner } from '../components/Spinner';
 import { dependsOn } from '../detail/dependsOn';
@@ -106,7 +106,13 @@ export function UpdateDialog({ stack, targets, items, updates, onClose }: Update
               {item?.hasHealthcheck === false ? (
                 <span className={styles.warning}>No healthcheck: only checks that the container starts</span>
               ) : (
-                <span className={styles.muted}>{item?.hasHealthcheck ? 'Waits for healthcheck' : 'Healthcheck unknown'}</span>
+                <span className={styles.muted}>
+                  {!item?.hasHealthcheck
+                    ? 'Healthcheck unknown'
+                    : item.healthTimeoutSeconds
+                      ? `Waits for healthcheck (up to ${timeoutText(item.healthTimeoutSeconds)})`
+                      : 'Waits for healthcheck'}
+                </span>
               )}
             </li>
           );

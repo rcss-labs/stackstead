@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import type { ServiceTarget, UpdateItem } from '$lib/api/updates';
 import { CHIPS, loginCommand, matchesChip, newerTagList, shortDigest, updatableServices, type ChipId } from '$lib/updates/updates';
@@ -41,7 +41,7 @@ function until(iso: string): string {
 function Versions({ item }: { item: UpdateItem }) {
   const side = (info: UpdateItem['current']) =>
     info?.digest ? (
-      <span title={info.created ? new Date(info.created).toLocaleString() : undefined}>
+      <span className={styles.side} title={info.created ? new Date(info.created).toLocaleString() : undefined}>
         {shortDigest(info.digest)}
         {info.created && (
           <span className={styles.muted}>
@@ -56,7 +56,12 @@ function Versions({ item }: { item: UpdateItem }) {
   return (
     <>
       {side(item.current)}
-      {item.available && <> → {side(item.available)}</>}
+      {item.available && (
+        <>
+          {' '}
+          <span className={styles.side}>→ {side(item.available)}</span>
+        </>
+      )}
     </>
   );
 }
@@ -72,7 +77,13 @@ function Row({ item, updates, onRun, onRollback }: { item: UpdateItem; updates: 
           {item.service}
         </div>
         <div role="cell" className={`${styles.mono} ${styles.image}`} title={item.image}>
-          {item.image}
+          {/* A long reference wraps after a slash or the tag colon rather than inside a name. */}
+          {item.image.split(/(?<=[/:])/).map((part, index) => (
+            <Fragment key={index}>
+              {part}
+              <wbr />
+            </Fragment>
+          ))}
         </div>
         <div role="cell" className={styles.status}>
           <StatusTags item={item} />
@@ -127,8 +138,9 @@ function RegistryProblems({ items }: { items: UpdateItem[] }) {
 }
 
 export function UpdatesScreen() {
+  const server = useServer();
   const updates = useUpdates();
-  const { href } = useServer();
+  const { href } = server;
   const { data, error, dockerDown } = updates;
   const [chip, setChip] = useState<ChipId>('all');
   const [search, setSearch] = useState('');
@@ -259,14 +271,20 @@ export function UpdatesScreen() {
           })}
 
           <section className={styles.settings} aria-label="Check settings">
-            <span>Check every</span>
-            <Segmented
-              label="Check interval"
-              size="sm"
-              options={INTERVALS}
-              value={String(data.intervalSeconds)}
-              onChange={(value) => void send(() => updates.api.saveInterval(Number(value)))}
-            />
+            {server.local ? (
+              <>
+                <span>Check every</span>
+                <Segmented
+                  label="Check interval"
+                  size="sm"
+                  options={INTERVALS}
+                  value={String(data.intervalSeconds)}
+                  onChange={(value) => void send(() => updates.api.saveInterval(Number(value)))}
+                />
+              </>
+            ) : (
+              <span>The check interval is set on that server.</span>
+            )}
             <p className={styles.muted}>
               Private registries use the login of the service user: <code>sudo -u stackstead -H docker login &lt;registry&gt;</code>. Logging in to Docker Hub raises its rate limits.
             </p>
