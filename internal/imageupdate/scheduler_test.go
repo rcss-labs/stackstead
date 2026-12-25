@@ -1,6 +1,7 @@
 package imageupdate
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -32,5 +33,34 @@ func TestSchedulerJitterBounds(t *testing.T) {
 		if got := nextRun(t0, last, 10*time.Hour, c.random).Sub(last); got != c.want {
 			t.Errorf("random %v: wait = %v, want %v", c.random, got, c.want)
 		}
+	}
+}
+
+// After a check at a long interval, a shorter one must not wait for the old one
+// to pass.
+func TestShorterIntervalTakesEffectAfterACheck(t *testing.T) {
+	e := newEnv(t)
+	waits := make(chan time.Duration)
+	fire := make(chan time.Time)
+	cfg := e.svc.cfg
+	cfg.Ops = nil
+	cfg.After = func(d time.Duration) <-chan time.Time { waits <- d; return fire }
+	svc := New(cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { svc.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	if got := <-waits; got != startDelay {
+		t.Errorf("first wait = %v", got)
+	}
+	fire <- time.Time{}
+	if got := <-waits; got < 5*time.Hour {
+		t.Errorf("wait after a check = %v, want about the interval", got)
+	}
+	if err := svc.SetInterval(ctx, 3600); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-waits; got > 70*time.Minute {
+		t.Errorf("wait after choosing 1h = %v", got)
 	}
 }

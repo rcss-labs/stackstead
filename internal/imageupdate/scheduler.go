@@ -46,6 +46,10 @@ func (s *Service) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-s.kick:
+			// The wait set below belongs to the old interval.
+			if now := s.cfg.Now(); start.After(now) {
+				start = now
+			}
 		case <-due:
 			s.CheckNow("")
 			s.checks.Wait()
