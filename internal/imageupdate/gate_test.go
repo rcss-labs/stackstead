@@ -15,7 +15,7 @@ func gateFor(t *testing.T, health string, replicas int) (*env, GateResult, []str
 		e.run("s", "web", img)
 	}
 	var lines []string
-	res := e.svc.waitHealthy(context.Background(), "s", "web", img.imageID(), replicas, func(l string) { lines = append(lines, l) })
+	res := e.svc.waitHealthy(context.Background(), "s", "web", img.imageID(), replicas, false, func(l string) { lines = append(lines, l) })
 	return e, res, lines
 }
 
@@ -58,13 +58,13 @@ func TestGateWaitsForEveryReplica(t *testing.T) {
 	e := newEnv(t)
 	good := e.build("web:1", "good", "healthy")
 	e.run("s", "web", good)
-	res := e.svc.waitHealthy(context.Background(), "s", "web", good.imageID(), 2, func(string) {})
+	res := e.svc.waitHealthy(context.Background(), "s", "web", good.imageID(), 2, false, func(string) {})
 	if res.OK {
 		t.Fatal("passed with one of two replicas")
 	}
 	other := e.build("web:1", "other", "healthy")
 	e.run("s", "web", other)
-	res = e.svc.waitHealthy(context.Background(), "s", "web", good.imageID(), 2, func(string) {})
+	res = e.svc.waitHealthy(context.Background(), "s", "web", good.imageID(), 2, false, func(string) {})
 	if res.OK || !strings.Contains(res.Reason, "different image") {
 		t.Fatalf("result = %+v", res)
 	}

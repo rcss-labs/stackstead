@@ -708,7 +708,9 @@ Running services that use its network, IPC or PID namespace
 (`network_mode: service:…`) are recreated with it, on the image they run. **Health gate:** with a healthcheck every replica must
 report `healthy`; `unhealthy`, exit, restart or `healthTimeoutSeconds` fail it.
 **Without a healthcheck there is no real gate:** containers that keep running
-for 10 seconds without a restart count as success, so a service that exits on purpose (a one-off job) is reported failed.
+for 10 seconds without a restart count as success, and a crash after
+that is not noticed. A service that had already ended with exit code 0 (a
+migration or setup job) may end with 0 again; one that was running may not.
 
 With `autoRollback` (default true) a failure recreates every service updated in
 that run from its previous image, newest first, without contacting a registry

@@ -310,6 +310,7 @@ type step struct {
 	prevImage string // image: text to restore; "" unless the tag changed
 	newImage  string // image: text the update wrote
 	replicas  int
+	job       bool // it had ended when the run began, so it may end again
 
 	// What abort undoes. It differs from the above when an earlier image is
 	// kept because the last update failed.
@@ -500,7 +501,8 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 		row.NewImage = t.newImage
 	}
 	st = &step{service: name, imageID: row.ImageID, digest: row.RepoDigest, ref: row.Ref,
-		prevImage: row.PrevImage, newImage: row.NewImage, replicas: len(local.containers)}
+		prevImage: row.PrevImage, newImage: row.NewImage, replicas: len(local.containers),
+		job: s.ended(ctx, local.containers, false)}
 	if keep {
 		r.log(name, "keeping the earlier rollback image: the last update of this service failed")
 		if err := s.cfg.Store.SaveRollback(record, row); err != nil {
@@ -602,7 +604,7 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 		return st, true, fmt.Errorf("recreate: %w", err)
 	}
 	unlock()
-	gate := s.waitHealthy(ctx, r.project, name, pulled.ID, st.replicas, prefixed(r.out, name))
+	gate := s.waitHealthy(ctx, r.project, name, pulled.ID, st.replicas, st.job, prefixed(r.out, name))
 	if !gate.OK {
 		return st, true, errors.New(gate.Reason)
 	}

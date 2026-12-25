@@ -924,3 +924,42 @@ func TestCrashLoopWithoutAHealthcheckIsRolledBack(t *testing.T) {
 	}
 	expect(t, "web", e.running("s", "web"), []string{"old"})
 }
+
+// A migration or setup job is supposed to end. It must not undo the update of
+// the services that ran before it.
+func TestAJobThatFinishesAgainIsUpdated(t *testing.T) {
+	for health, want := range map[string]string{"finishes": ResultUpdated, "exits": ResultRolledBack} {
+		e := newEnv(t)
+		e.stack(t, "s", "services:\n  migrate:\n    image: job:1\n")
+		e.deployed("job:1", "s", "migrate", "old", "finishes")
+		e.publish("job:1", "new", health)
+		e.check(t)
+		_, out := e.update(t, auto("s", "migrate"))
+		if got := e.results(t, "s")["migrate"]; got != want {
+			t.Errorf("%s: result = %q, want %q\n%s", health, got, want, out)
+		}
+	}
+}
+
+func TestAServiceThatRanAndNowFinishesIsRolledBack(t *testing.T) {
+	e := newEnv(t)
+	one(t, e, "finishes")
+	e.update(t, auto("s", "web"))
+	if got := e.results(t, "s")["web"]; got != ResultRolledBack {
+		t.Errorf("result = %q", got)
+	}
+}
+
+func TestAFailedJobCanBeRolledBackByHand(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  migrate:\n    image: job:1\n")
+	e.deployed("job:1", "s", "migrate", "old", "finishes")
+	e.publish("job:1", "new", "exits")
+	e.check(t)
+	req := auto("s", "migrate")
+	req.AutoRollback = false
+	e.update(t, req)
+	if op, out := e.rollback(t, "s", "migrate"); op.State != stacks.OpSucceeded {
+		t.Errorf("op = %+v\n%s", op, out)
+	}
+}

@@ -46,8 +46,8 @@ func gateTimeout(h *engine.HealthConfig) time.Duration {
 
 // waitHealthy waits until every container of the service runs imageID and is
 // healthy, or keeps running for settleTime when it has no healthcheck. replicas is how many
-// containers must be there.
-func (s *Service) waitHealthy(ctx context.Context, project, service, imageID string, replicas int, out func(string)) GateResult {
+// containers must be there. A job may also end, with exit code 0.
+func (s *Service) waitHealthy(ctx context.Context, project, service, imageID string, replicas int, job bool, out func(string)) GateResult {
 	replicas = max(replicas, 1)
 	var changes <-chan state.Change
 	if s.cfg.Changes != nil {
@@ -83,7 +83,7 @@ func (s *Service) waitHealthy(ctx context.Context, project, service, imageID str
 		}
 		status := "starting"
 		if err == nil && len(inspected) >= replicas {
-			healthy, running := true, true
+			healthy, running, ended := true, true, 0
 			for _, c := range inspected {
 				if c.ImageID != imageID {
 					return done(false, "a container runs a different image than expected")
@@ -94,6 +94,9 @@ func (s *Service) waitHealthy(ctx context.Context, project, service, imageID str
 					restarts[c.ID] = c.RestartCount
 				}
 				switch {
+				case job && c.State == "exited" && c.ExitCode == 0:
+					ended++
+					continue
 				case c.State == "exited" || c.State == "dead":
 					return done(false, fmt.Sprintf("container exited with code %d", c.ExitCode))
 				case c.State == "restarting" || ok && c.RestartCount > seen:
@@ -106,6 +109,10 @@ func (s *Service) waitHealthy(ctx context.Context, project, service, imageID str
 					timeout = max(timeout, gateTimeout(c.Healthcheck))
 					healthy = healthy && c.Health == "healthy"
 				}
+			}
+			if ended == len(inspected) {
+				out("finished with exit code 0, as before")
+				return done(true, "")
 			}
 			if running && healthy {
 				if res.HasHealthcheck {
@@ -142,6 +149,18 @@ func (s *Service) waitHealthy(ctx context.Context, project, service, imageID str
 		}
 		s.pause(ctx, project, changes, min(gatePoll, timeout-waited))
 	}
+}
+
+// ended reports whether every container of a service has exited, with code 0
+// unless anyCode. Such a service is a job, or was stopped.
+func (s *Service) ended(ctx context.Context, own []engine.Container, anyCode bool) bool {
+	for _, c := range own {
+		in, err := s.cfg.Engine.InspectContainer(ctx, c.ID)
+		if err != nil || in.State != "exited" || in.ExitCode != 0 && !anyCode {
+			return false
+		}
+	}
+	return len(own) > 0
 }
 
 // pause returns after d, or earlier when the project's containers change.

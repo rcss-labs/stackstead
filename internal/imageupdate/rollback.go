@@ -49,7 +49,9 @@ func (s *Service) Rollback(ctx context.Context, stack, service string) (stacks.O
 		return stacks.Operation{}, &Refusal{service + " already runs the earlier image"}
 	}
 	st := &step{service: service, imageID: row.ImageID, digest: row.RepoDigest, ref: row.Ref,
-		prevImage: row.PrevImage, newImage: row.NewImage, replicas: max(len(own), 1)}
+		prevImage: row.PrevImage, newImage: row.NewImage, replicas: max(len(own), 1),
+		// Any exit code: the failed update of a job leaves one that is not 0.
+		job: s.ended(ctx, own, true)}
 	st.item = Item{Service: service, FromRef: svc.image, ToRef: row.Ref, ToImage: row.ImageID, ToDigest: row.RepoDigest, Result: ResultUpdating}
 	if len(own) > 0 {
 		st.item.FromImage = own[0].ImageID
@@ -141,7 +143,7 @@ func (s *Service) restoreImage(ctx context.Context, r *run, st *step) (string, e
 		return "", fmt.Errorf("recreate from the earlier image: %w; run `docker compose up -d %s` in the stack folder after checking the compose file", err, st.service)
 	}
 	unlock()
-	if gate := s.waitHealthy(ctx, r.project, st.service, imageID, st.replicas, out); !gate.OK {
+	if gate := s.waitHealthy(ctx, r.project, st.service, imageID, st.replicas, st.job, out); !gate.OK {
 		return "", fmt.Errorf("the earlier image did not come up: %s", gate.Reason)
 	}
 	if !reverted {
