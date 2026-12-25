@@ -268,20 +268,6 @@ func (w *world) RemoveImage(_ context.Context, ref string) (engine.ImageDeleteRe
 	return engine.ImageDeleteResult{}, nil
 }
 
-func (w *world) PullImage(_ context.Context, ref string, _ func(string)) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.record("docker pull %s", strings.SplitN(ref, "@", 2)[0])
-	for iid, img := range w.images {
-		if strings.HasSuffix(ref, "@"+img.digest()) {
-			w.local[iid] = true
-			w.tags[normalized(ref)] = iid
-			return nil
-		}
-	}
-	return errors.New("pull failed: manifest unknown")
-}
-
 func (w *world) RegistryConfig(context.Context) (engine.RegistryConfig, error) {
 	return engine.RegistryConfig{Platform: "linux/amd64"}, nil
 }
@@ -404,6 +390,15 @@ func (w *world) Run(ctx context.Context, file string, args []string, _ func(stri
 		if err := w.pullErr[service]; err != nil {
 			return err
 		}
+		if _, digest, ok := strings.Cut(image, "@"); ok { // a re-pull by digest
+			for iid, img := range w.images {
+				if img.digest() == digest {
+					w.local[iid], w.tags[ref] = true, iid
+					return nil
+				}
+			}
+			return errors.New("manifest unknown")
+		}
 		if iid, ok := w.remote[ref]; ok {
 			w.local[iid] = true
 			w.tags[ref] = iid
@@ -513,27 +508,19 @@ func (f *fakeStacks) Lifecycle(ctx context.Context, name string) (stacks.Entry, 
 	return e, f.w.Ping(ctx)
 }
 
-func (f *fakeStacks) PreviewService(ctx context.Context, name, service string, cfg composefile.ServiceConfig, hash string) ([]byte, error) {
+func (f *fakeStacks) UpdateService(ctx context.Context, name, service string, cfg composefile.ServiceConfig, hash string, _ *stacks.DockerfileWrite) (stacks.EditResult, error) {
 	data, current, err := f.Raw(ctx, name)
 	if err != nil {
-		return nil, err
+		return stacks.EditResult{}, err
 	}
 	if current != hash {
-		return nil, composefile.ErrConflict
+		return stacks.EditResult{}, composefile.ErrConflict
 	}
 	file, err := composefile.Parse(data)
 	if err != nil {
-		return nil, err
+		return stacks.EditResult{}, err
 	}
 	edited, err := file.UpdateService(service, cfg)
-	if err != nil {
-		return nil, err
-	}
-	return edited.Bytes(), nil
-}
-
-func (f *fakeStacks) UpdateService(ctx context.Context, name, service string, cfg composefile.ServiceConfig, hash string, _ *stacks.DockerfileWrite) (stacks.EditResult, error) {
-	content, err := f.PreviewService(ctx, name, service, cfg, hash)
 	if err != nil {
 		return stacks.EditResult{}, err
 	}
@@ -544,7 +531,7 @@ func (f *fakeStacks) UpdateService(ctx context.Context, name, service string, cf
 	f.w.mu.Lock()
 	f.w.record("edit %s %s %s", name, service, cfg.Image)
 	f.w.mu.Unlock()
-	return stacks.EditResult{Hash: composefile.Hash(content)}, os.WriteFile(path, content, 0o644)
+	return stacks.EditResult{Hash: composefile.Hash(edited.Bytes())}, os.WriteFile(path, edited.Bytes(), 0o644)
 }
 
 // testClock advances whenever something waits on it, so gates run instantly.

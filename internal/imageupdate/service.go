@@ -42,7 +42,6 @@ type Engine interface {
 	InspectImage(ctx context.Context, ref string) (engine.ImageInspect, error)
 	TagImage(ctx context.Context, source, repo, tag string) error
 	RemoveImage(ctx context.Context, ref string) (engine.ImageDeleteResult, error)
-	PullImage(ctx context.Context, ref string, out func(string)) error
 	RegistryConfig(ctx context.Context) (engine.RegistryConfig, error)
 }
 
@@ -57,7 +56,6 @@ type Compose interface {
 type Stacks interface {
 	Raw(ctx context.Context, name string) ([]byte, string, error)
 	Lifecycle(ctx context.Context, name string) (stacks.Entry, error)
-	PreviewService(ctx context.Context, stack, service string, cfg composefile.ServiceConfig, hash string) ([]byte, error)
 	UpdateService(ctx context.Context, stack, service string, cfg composefile.ServiceConfig, hash string, df *stacks.DockerfileWrite) (stacks.EditResult, error)
 }
 
@@ -113,8 +111,16 @@ func New(cfg Config) *Service {
 		cfg.Log = slog.Default()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{cfg: cfg, ctx: ctx, cancel: cancel, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
+	s := &Service{cfg: cfg, ctx: ctx, cancel: cancel, subs: map[chan Event]struct{}{}, kick: make(chan struct{}, 1),
 		configs: map[string]cachedConfig{}, refLocks: map[string]chan struct{}{}}
+	if cfg.Ops != nil {
+		cfg.Ops.OnFinish(func(op stacks.Operation) {
+			if op.Action == ActionUpdate || op.Action == ActionRollback {
+				s.publish()
+			}
+		})
+	}
+	return s
 }
 
 // Close stops running checks and waits for them.

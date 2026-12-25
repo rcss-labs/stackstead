@@ -75,3 +75,6 @@ type Inventory struct {
 	Totals              map[engine.DFKind]KindTotals
 	DeclarationsUnknown []string
 }
+
+// RollbackImage is an image an update can be rolled back to; storage protects it.
+type RollbackImage struct{ ID, Stack, Service string }

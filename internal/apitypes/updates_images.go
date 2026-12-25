@@ -20,6 +20,9 @@ type ImageUpdate struct {
 	Policy             string         `json:"policy"`
 	Status             string         `json:"status"`
 	HasHealthcheck     bool           `json:"hasHealthcheck"`
+	// HealthTimeoutSeconds is the longest the health gate waits; null when
+	// there is no healthcheck or no container to read it from.
+	HealthTimeoutSeconds *int `json:"healthTimeoutSeconds"`
 	Current            *ImageSide     `json:"current"`
 	Available          *ImageSide     `json:"available"`
 	ReleaseURL         string         `json:"releaseUrl"`
@@ -97,8 +100,6 @@ type ImageUpdateItem struct {
 
 // ImageChanges is GET /api/stacks/{name}/services/{service}/changes.
 type ImageChanges struct {
-	Tag        string     `json:"tag"`
-	Current    *ImageSide `json:"current"`
-	Available  *ImageSide `json:"available"`
-	ReleaseURL string     `json:"releaseUrl"`
+	ImageSide
+	ReleaseURL string `json:"releaseUrl,omitempty"`
 }

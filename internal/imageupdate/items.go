@@ -142,8 +142,23 @@ func (s *Service) item(ctx context.Context, v view, info stackInfo, svc svcInfo)
 	}
 	var currentDetails ImageDetails
 	if l.deployed() {
-		if h, err := s.cfg.Engine.InspectContainer(ctx, l.containers[0].ID); err == nil {
-			out.HasHealthcheck = h.Healthcheck != nil
+		var longest time.Duration
+		for i, c := range l.containers {
+			in, err := s.cfg.Engine.InspectContainer(ctx, c.ID)
+			if err != nil {
+				continue
+			}
+			if i == 0 {
+				out.HasHealthcheck = in.Healthcheck != nil
+			}
+			if in.Healthcheck != nil {
+				out.HasHealthcheck = true
+				longest = max(longest, gateTimeout(in.Healthcheck))
+			}
+		}
+		if longest > 0 {
+			seconds := int(longest / time.Second)
+			out.HealthTimeoutSeconds = &seconds
 		}
 	}
 	if l.deployed() && l.hasImage {
@@ -157,7 +172,8 @@ func (s *Service) item(ctx context.Context, v view, info stackInfo, svc svcInfo)
 	if r, ok := v.rollbacks[[2]string{stack, svc.name}]; ok {
 		created := r.CreatedAt
 		out.Rollback = apitypes.ImageRollback{Digest: r.RepoDigest, CreatedAt: &created,
-			Available: l.deployed() && slices.ContainsFunc(l.containers, func(c engine.Container) bool { return c.ImageID != r.ImageID })}
+			// A service left without a container by a failed update needs it too.
+			Available: l.known && !l.deployed() || slices.ContainsFunc(l.containers, func(c engine.Container) bool { return c.ImageID != r.ImageID })}
 	}
 	static := staticStatus(policy.Policy, svc, l)
 	if static != "" {
@@ -373,16 +389,20 @@ func (s *Service) ClearSkip(ctx context.Context, stack, service string) (apitype
 	return s.Item(ctx, stack, service)
 }
 
-// Changes describes what an update would bring: the newer build of the same
-// tag, or of a newer tag, whose details are fetched when first asked for.
+// Changes describes the build an update would bring: of a newer tag, whose
+// details are fetched when first asked for, or with no tag the newer build of
+// the same one.
 func (s *Service) Changes(ctx context.Context, stack, service, tag string) (apitypes.ImageChanges, error) {
+	var out apitypes.ImageChanges
 	it, err := s.Item(ctx, stack, service)
 	if err != nil {
-		return apitypes.ImageChanges{}, err
+		return out, err
 	}
-	out := apitypes.ImageChanges{Tag: tag, Current: it.Current, Available: it.Available, ReleaseURL: it.ReleaseURL}
 	if tag == "" {
-		return out, nil
+		if it.Available == nil {
+			return out, &Refusal{"there is no newer build of this tag"}
+		}
+		return apitypes.ImageChanges{ImageSide: *it.Available, ReleaseURL: it.ReleaseURL}, nil
 	}
 	if tag != it.NewerTags.Patch && tag != it.NewerTags.Minor && tag != it.NewerTags.Major {
 		return out, &BadRequest{"that tag is not one of the newer tags"}
@@ -396,10 +416,10 @@ func (s *Service) Changes(ctx context.Context, stack, service, tag string) (apit
 		return out, err
 	}
 	details, ok := check.Details.Tags[tag]
-	var manifest regclient.Manifest
 	if !ok {
 		ref := svc.ref
 		ref.Tag = tag
+		var manifest regclient.Manifest
 		manifest, details, err = s.fetchDetails(ctx, ref, check.Platform)
 		if err != nil {
 			_, msg := classify(ref, err)
@@ -418,7 +438,5 @@ func (s *Service) Changes(ctx context.Context, stack, service, tag string) (apit
 	if it.Current != nil {
 		current = ImageDetails{Revision: it.Current.Revision}
 	}
-	out.Available = side(details.Digest, details)
-	out.ReleaseURL = releaseURL(current, details)
-	return out, nil
+	return apitypes.ImageChanges{ImageSide: *side(details.Digest, details), ReleaseURL: releaseURL(current, details)}, nil
 }

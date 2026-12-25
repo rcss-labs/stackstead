@@ -207,3 +207,47 @@ func TestListWithDockerDownKeepsStoredResults(t *testing.T) {
 		t.Fatalf("status = %q", got.Status)
 	}
 }
+
+// interval 10s, timeout 5s, retries 2: what the gate would wait.
+func TestHealthTimeoutSeconds(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  checked:\n    image: a:1\n  plain:\n    image: b:1\n  absent:\n    image: c:1\n")
+	e.deployed("a:1", "s", "checked", "a", "healthy")
+	e.deployed("b:1", "s", "plain", "b", "none")
+	if got := e.item(t, "s", "checked").HealthTimeoutSeconds; got == nil || *got != 75 {
+		t.Errorf("checked = %v, want 75", got)
+	}
+	for _, service := range []string{"plain", "absent"} {
+		if got := e.item(t, "s", service).HealthTimeoutSeconds; got != nil {
+			t.Errorf("%s = %v, want null", service, *got)
+		}
+	}
+}
+
+func TestChangesOfANewerTagAreFetchedOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.stack(t, "s", "services:\n  web:\n    image: web:1.0\n")
+	e.deployed("web:1.0", "s", "web", "old", "none")
+	next := e.publish("web:1.1", "new", "none")
+	e.remoteTags["docker.io/library/web"] = []string{"1.0", "1.1"}
+	e.check(t)
+	for range 2 {
+		got, err := e.svc.Changes(ctx, "s", "web", "1.1")
+		if err != nil || got.Digest != next.index() || got.Version != "new" {
+			t.Fatalf("changes = %+v, %v", got, err)
+		}
+	}
+	blobs := 0
+	for _, r := range e.requests() {
+		if r == "BLOB docker.io/library/web:1.1" {
+			blobs++
+		}
+	}
+	if blobs != 1 {
+		t.Errorf("blob fetched %d times", blobs)
+	}
+	if _, err := e.svc.Changes(ctx, "s", "web", "9.9"); err == nil {
+		t.Error("a tag that is not offered was looked up")
+	}
+}
