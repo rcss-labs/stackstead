@@ -553,7 +553,7 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 		undoRecord()
 		return st, false, cause
 	}
-	if err := s.cfg.Compose.Run(ctx, r.entry.ComposePath, []string{"pull", "--", name}, prefixed(r.out, name)); err != nil {
+	if err := s.pull(ctx, r, t.svc); err != nil {
 		return abandon(fmt.Errorf("pull: %w", err))
 	}
 	pulled, err := s.cfg.Engine.InspectImage(ctx, newRef)
@@ -590,6 +590,22 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 	r.steps = append(r.steps, st)
 	s.noteSharers(record, r, newRef, pulled.ID, name, "the new image")
 	return st, true, nil
+}
+
+// pull fetches the service's image whatever its pull_policy says: compose
+// skips the pull for a policy that the image already on the host satisfies.
+func (s *Service) pull(ctx context.Context, r *run, svc svcInfo) error {
+	args := []string{"pull", "--", svc.name}
+	switch svc.pullPolicy {
+	case "missing", "if_not_present", "never", "build":
+		override, err := writeOverride(svc.name, "", "always")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(override)
+		args = append([]string{"-f", override}, args...)
+	}
+	return s.cfg.Compose.Run(ctx, r.entry.ComposePath, args, prefixed(r.out, svc.name))
 }
 
 // writeImage sets the service's image: through the normal hash-checked save and
@@ -725,14 +741,18 @@ func (r *run) includes(service string) bool {
 	return slices.ContainsFunc(r.steps, func(st *step) bool { return st.service == service })
 }
 
-// writeOverride writes a compose file that points one service at image,
-// without touching the stack's file.
-func writeOverride(service, image string) (string, error) {
-	f, err := os.CreateTemp("", "stackstead-rollback-*.yaml")
+// writeOverride writes a compose file that changes how one service gets its
+// image, without touching the stack's file. An empty image keeps the service's.
+func writeOverride(service, image, pullPolicy string) (string, error) {
+	f, err := os.CreateTemp("", "stackstead-update-*.yaml")
 	if err != nil {
 		return "", err
 	}
-	_, werr := fmt.Fprintf(f, "services:\n  %q:\n    image: %q\n    pull_policy: missing\n", service, image)
+	content := fmt.Sprintf("services:\n  %q:\n    pull_policy: %s\n", service, pullPolicy)
+	if image != "" {
+		content += fmt.Sprintf("    image: %q\n", image)
+	}
+	_, werr := f.WriteString(content)
 	if err := errors.Join(werr, f.Close()); err != nil {
 		os.Remove(f.Name())
 		return "", err

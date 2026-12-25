@@ -787,3 +787,19 @@ func TestPreviewReturnsTheEditedFileAndTheCurrentHash(t *testing.T) {
 		t.Errorf("preview ran %v", e.composeCalls())
 	}
 }
+
+// `compose pull` skips a service whose policy is satisfied by the local image,
+// which would report "unchanged" for every update of it.
+func TestUpdatePullsWhateverThePullPolicySays(t *testing.T) {
+	for _, policy := range []string{"missing", "if_not_present", "never", "build"} {
+		e := newEnv(t)
+		e.stack(t, "s", "services:\n  web:\n    image: web:1\n    pull_policy: "+policy+"\n")
+		e.deployed("web:1", "s", "web", "old", "healthy")
+		e.publish("web:1", "new", "healthy")
+		e.check(t)
+		op, out := e.update(t, auto("s", "web"))
+		if op.State != stacks.OpSucceeded || !slices.Equal(e.running("s", "web"), []string{"new"}) {
+			t.Errorf("%s: runs %v, op = %+v\n%s", policy, e.running("s", "web"), op, out)
+		}
+	}
+}

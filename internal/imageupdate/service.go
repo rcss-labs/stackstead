@@ -168,15 +168,16 @@ func (s *Service) publish() {
 // ---- what a stack's compose file says ----
 
 type svcInfo struct {
-	name      string
-	image     string // resolved, as compose sees it
-	literal   string // the image: text in the file
-	editable  bool   // a tag change can be written to the file
-	build     bool
-	healthy   bool // the compose file declares a healthcheck
-	dependsOn []string
-	ref       regclient.Reference
-	refErr    error
+	name       string
+	image      string // resolved, as compose sees it
+	literal    string // the image: text in the file
+	editable   bool   // a tag change can be written to the file
+	build      bool
+	healthy    bool // the compose file declares a healthcheck
+	dependsOn  []string
+	pullPolicy string
+	ref        regclient.Reference
+	refErr     error
 }
 
 type stackInfo struct {
@@ -202,6 +203,7 @@ type resolvedConfig struct {
 		Image       string          `json:"image"`
 		Build       json.RawMessage `json:"build"`
 		DependsOn   map[string]any  `json:"depends_on"`
+		PullPolicy  string          `json:"pull_policy"`
 		Healthcheck *struct {
 			Test    any  `json:"test"`
 			Disable bool `json:"disable"`
@@ -261,7 +263,7 @@ func (s *Service) loadStack(ctx context.Context, e stacks.Entry) (stackInfo, err
 		info.project = e.Project
 	}
 	for name, c := range config.Services {
-		svc := svcInfo{name: name, image: c.Image, build: len(c.Build) > 0 && string(c.Build) != "null"}
+		svc := svcInfo{name: name, image: c.Image, pullPolicy: c.PullPolicy, build: len(c.Build) > 0 && string(c.Build) != "null"}
 		svc.healthy = c.Healthcheck != nil && !c.Healthcheck.Disable && c.Healthcheck.Test != nil
 		for dep := range c.DependsOn {
 			svc.dependsOn = append(svc.dependsOn, dep)

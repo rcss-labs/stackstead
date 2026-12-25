@@ -132,7 +132,7 @@ func (s *Service) restoreImage(ctx context.Context, r *run, st *step) (string, e
 	} else {
 		// Tagging the old image as whatever the file says now would poison that
 		// tag, so compose is pointed at the retained image for this recreate only.
-		if override, err = writeOverride(st.service, rollbackRepo(r.project, st.service)+":"+rollbackTag); err != nil {
+		if override, err = writeOverride(st.service, rollbackRepo(r.project, st.service)+":"+rollbackTag, "missing"); err != nil {
 			return "", err
 		}
 		defer os.Remove(override)
@@ -218,7 +218,7 @@ func (s *Service) revertFile(ctx context.Context, r *run, st *step) (bool, error
 // pullByDigest pulls ref through compose, so the host's registry logins and
 // credential helpers apply.
 func (s *Service) pullByDigest(ctx context.Context, r *run, service, ref string) error {
-	override, err := writeOverride(service, ref)
+	override, err := writeOverride(service, ref, "missing")
 	if err != nil {
 		return err
 	}

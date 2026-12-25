@@ -297,6 +297,9 @@ type composeDoc struct {
 		Image     string   `yaml:"image"`
 		Build     string   `yaml:"build"`
 		DependsOn []string `yaml:"depends_on"`
+
+		PullPolicy  string `yaml:"pull_policy"`
+		NetworkMode string `yaml:"network_mode"`
 	} `yaml:"services"`
 }
 
@@ -344,7 +347,16 @@ func (w *world) ConfigJSON(_ context.Context, file string) ([]byte, error) {
 		if s.Build != "" {
 			out["build"] = map[string]any{"context": s.Build}
 		}
+		if s.PullPolicy != "" {
+			out["pull_policy"] = s.PullPolicy
+		}
 		deps := map[string]any{}
+		if s.NetworkMode != "" {
+			out["network_mode"] = s.NetworkMode
+			if target, ok := strings.CutPrefix(s.NetworkMode, "service:"); ok {
+				deps[target] = map[string]any{} // compose adds the dependency itself
+			}
+		}
 		for _, d := range s.DependsOn {
 			deps[d] = map[string]any{}
 		}
@@ -383,15 +395,28 @@ func (w *world) Run(ctx context.Context, file string, args []string, _ func(stri
 		return err
 	}
 	service := rest[len(rest)-1]
-	image := doc.Services[service].Image
+	image, pullPolicy := doc.Services[service].Image, doc.Services[service].PullPolicy
 	if o, ok := override.Services[service]; ok {
-		image = o.Image
+		if o.Image != "" {
+			image = o.Image
+		}
+		if o.PullPolicy != "" {
+			pullPolicy = o.PullPolicy
+		}
 	}
 	ref := normalized(image)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch rest[0] {
 	case "pull":
+		switch _, present := w.tags[ref]; pullPolicy {
+		case "never", "build":
+			return nil // "Skipped"
+		case "missing", "if_not_present":
+			if present {
+				return nil // "Skipped - Image is already present locally"
+			}
+		}
 		if err := w.pullErr[service]; err != nil {
 			return err
 		}
