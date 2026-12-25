@@ -210,6 +210,7 @@ var migrations = []string{
 		used  INTEGER NOT NULL,
 		total INTEGER NOT NULL
 	);`,
+	imageUpdatesSchema,
 }
 
 // preMigration checks run inside the migration's transaction, before its SQL.
