@@ -63,6 +63,9 @@ type Client struct {
 	mu      sync.Mutex
 	version string  // negotiated; empty until the first success
 	flight  *flight // in-progress negotiation, if any
+
+	registry   *RegistryConfig // cached /info answer, see RegistryConfig
+	registryAt time.Time
 }
 
 // New returns a client for the Docker socket at socketPath.
