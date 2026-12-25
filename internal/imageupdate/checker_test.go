@@ -269,11 +269,11 @@ func TestChangesOfANewerTagAreFetchedOnce(t *testing.T) {
 func TestLocalImageMatchesEitherDigest(t *testing.T) {
 	check := Check{RemoteDigest: "sha256:index", Details: CheckDetails{For: "sha256:index", PlatformDigest: "sha256:platform"}}
 	for _, local := range []string{"sha256:index", "sha256:platform"} {
-		if !matches([]string{local}, check) {
+		if !matches("sha256:id", []string{local}, check) {
 			t.Errorf("%s reads as out of date", local)
 		}
 	}
-	if matches([]string{"sha256:other"}, check) {
+	if matches("sha256:id", []string{"sha256:other"}, check) {
 		t.Error("another digest reads as current")
 	}
 	e := newEnv(t)
@@ -384,5 +384,22 @@ func TestAContainerWhoseTagMovedOnIsNotLocal(t *testing.T) {
 	}
 	if op, out := e.update(t, auto("b", "web")); op.State != stacks.OpSucceeded {
 		t.Errorf("op = %+v\n%s", op, out)
+	}
+}
+
+// An index gets a new digest when any of its platforms is rebuilt.
+func TestARebuildForAnotherPlatformIsNoUpdate(t *testing.T) {
+	check := Check{RemoteDigest: "sha256:new-index", Details: CheckDetails{For: "sha256:new-index", PlatformDigest: "sha256:platform", ConfigDigest: "sha256:image"}}
+	if !matches("sha256:image", []string{"sha256:old-index"}, check) {
+		t.Error("the image this host already has reads as out of date")
+	}
+	if matches("sha256:other", []string{"sha256:old-index"}, check) {
+		t.Error("another image reads as current")
+	}
+	e := newEnv(t)
+	one(t, e, "healthy")
+	stored, _, err := e.store.Check(context.Background(), "docker.io/library/web:1", "linux/amd64")
+	if err != nil || stored.Details.ConfigDigest != (fakeImage{name: "new"}).imageID() {
+		t.Errorf("stored check = %+v, %v", stored, err)
 	}
 }

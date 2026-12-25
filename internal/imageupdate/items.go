@@ -78,9 +78,10 @@ func side(digest string, d ImageDetails) *apitypes.ImageSide {
 }
 
 // matches reports whether the local image is what the check found remotely.
-func matches(digests []string, c Check) bool {
+func matches(imageID string, digests []string, c Check) bool {
 	return slices.Contains(digests, c.RemoteDigest) ||
-		c.Details.For == c.RemoteDigest && c.Details.PlatformDigest != "" && slices.Contains(digests, c.Details.PlatformDigest)
+		c.Details.For == c.RemoteDigest && c.Details.PlatformDigest != "" &&
+			(slices.Contains(digests, c.Details.PlatformDigest) || imageID == c.Details.ConfigDigest)
 }
 
 // view is the state every item of one listing is built from.
@@ -207,7 +208,7 @@ func (s *Service) item(ctx context.Context, v view, info stackInfo, svc svcInfo)
 		out.Status = "not_deployed"
 	case !l.known || !l.hasImage:
 		out.Status = "unchecked"
-	case matches(l.digests, check):
+	case matches(l.image.ID, l.digests, check):
 		out.Status = "up_to_date"
 		if onlySkipped(out.NewerTags, policy.SkipTag) {
 			out.Status = "skipped"

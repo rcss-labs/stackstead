@@ -63,6 +63,7 @@ type ImageDetails struct {
 type CheckDetails struct {
 	For            string                  `json:"for,omitempty"`
 	PlatformDigest string                  `json:"platformDigest,omitempty"`
+	ConfigDigest   string                  `json:"configDigest,omitempty"` // the image ID in the classic image store
 	Remote         ImageDetails            `json:"remote,omitzero"`
 	Tags           map[string]ImageDetails `json:"tags,omitempty"`
 }

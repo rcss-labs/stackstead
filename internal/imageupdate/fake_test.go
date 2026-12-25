@@ -508,7 +508,7 @@ func (w *world) Manifest(_ context.Context, ref regclient.Reference, _ regclient
 	defer w.mu.Unlock()
 	w.regLog = append(w.regLog, "GET "+ref.String())
 	img := w.images[w.remote[ref.String()]]
-	return regclient.Manifest{Digest: img.index(), PlatformDigest: img.digest(), ConfigDigest: img.name}, nil
+	return regclient.Manifest{Digest: img.index(), PlatformDigest: img.digest(), ConfigDigest: img.imageID()}, nil
 }
 
 func (w *world) ImageConfig(_ context.Context, ref regclient.Reference, digest string) (regclient.ImageConfig, error) {
@@ -516,7 +516,7 @@ func (w *world) ImageConfig(_ context.Context, ref regclient.Reference, digest s
 	defer w.mu.Unlock()
 	w.regLog = append(w.regLog, "BLOB "+ref.String())
 	for _, img := range w.images {
-		if img.name == digest {
+		if img.imageID() == digest {
 			return regclient.ImageConfig{Created: img.created, Labels: img.labels}, nil
 		}
 	}

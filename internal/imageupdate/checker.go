@@ -193,7 +193,7 @@ func (s *Service) checkGroup(ctx context.Context, g *group, platform string, tag
 	}
 	next := Check{Ref: name, Platform: platform, CheckedAt: now, RemoteDigest: digest, Newer: old.Newer, Details: old.Details}
 	if next.Details.For != digest {
-		next.Details.For, next.Details.PlatformDigest, next.Details.Remote = "", "", ImageDetails{}
+		next.Details = CheckDetails{Tags: next.Details.Tags}
 	}
 	// The platform manifest is needed when a local image does not carry the
 	// index digest, and its labels describe what is available.
@@ -203,7 +203,8 @@ func (s *Service) checkGroup(ctx context.Context, g *group, platform string, tag
 		if err != nil {
 			next.ErrorKind, next.Error = classify(g.ref, err)
 		} else {
-			next.Details.For, next.Details.PlatformDigest, next.Details.Remote = digest, manifest.PlatformDigest, details
+			next.Details.For, next.Details.Remote = digest, details
+			next.Details.PlatformDigest, next.Details.ConfigDigest = manifest.PlatformDigest, manifest.ConfigDigest
 		}
 	}
 	if current, ok := regclient.ParseVersionTag(g.ref.Tag); ok {
