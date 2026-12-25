@@ -170,6 +170,9 @@ func (c *Client) token(ctx context.Context, ref Reference, params map[string]str
 		}
 		return none, err
 	}
+	if resp.status >= 500 {
+		return none, protocolError("the token server of %s answered with status %d", ref.Registry, resp.status)
+	}
 	if resp.status != http.StatusOK {
 		return none, authError(ref, "the token request was refused")
 	}

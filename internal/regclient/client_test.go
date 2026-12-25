@@ -786,3 +786,19 @@ func TestSupportedChallengeFoundAmongSeveral(t *testing.T) {
 		t.Errorf("HeadDigest = %q, %v; want %q", got, err, digest)
 	}
 }
+
+func TestTokenServerOutageIsNotAnAuthError(t *testing.T) {
+	s := fake(t)
+	s.Auth = regtest.AuthBearer
+	s.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/token" {
+			return false
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	}
+	_, err := regclient.NewClient(regclient.Options{}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+	if e := wantKind(t, err, regclient.KindProtocol); strings.Contains(e.Msg, "docker login") {
+		t.Errorf("Msg = %q, but logging in does not help", e.Msg)
+	}
+}
