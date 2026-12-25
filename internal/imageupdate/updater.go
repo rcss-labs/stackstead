@@ -111,7 +111,7 @@ func (s *Service) preflight(ctx context.Context, stack string) (stackInfo, error
 	if err := checkComposeVersion(version); err != nil {
 		return stackInfo{}, err
 	}
-	return s.loadStack(ctx, entry)
+	return s.loadFresh(ctx, entry)
 }
 
 // plan validates a request and orders it by depends_on.
@@ -453,7 +453,7 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 	record := context.WithoutCancel(ctx)
 	name := t.svc.name
 	// The file may have been edited since the request was validated.
-	info, err := s.loadStack(ctx, r.entry)
+	info, err := s.loadFresh(ctx, r.entry)
 	if err != nil {
 		return nil, false, fmt.Errorf("read the compose file: %w", err)
 	}

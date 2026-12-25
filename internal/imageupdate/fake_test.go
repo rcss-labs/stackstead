@@ -54,6 +54,7 @@ type world struct {
 	tags       map[string]string    // local reference -> image ID
 	remote     map[string]string    // reference -> image ID the registry serves
 	remoteTags map[string][]string  // repository -> tags
+	extended   map[string]string    // service -> image a file it extends sets
 	containers []fakeContainer
 	next       int
 
@@ -75,7 +76,7 @@ type world struct {
 }
 
 func newWorld(t *testing.T) *world {
-	return &world{t: t, looks: map[string]int{}, images: map[string]fakeImage{}, local: map[string]bool{}, tags: map[string]string{},
+	return &world{t: t, looks: map[string]int{}, extended: map[string]string{}, images: map[string]fakeImage{}, local: map[string]bool{}, tags: map[string]string{},
 		remote: map[string]string{}, remoteTags: map[string][]string{}, version: "2.40.1",
 		registryErr: map[string]error{}, pullErr: map[string]error{}, upErr: map[string]error{}}
 }
@@ -359,6 +360,9 @@ func (w *world) ConfigJSON(_ context.Context, file string) ([]byte, error) {
 	services := map[string]any{}
 	for name, s := range doc.Services {
 		out := map[string]any{}
+		if image := w.extended[name]; image != "" {
+			s.Image = image
+		}
 		if s.Image != "" {
 			out["image"] = s.Image
 		}
@@ -414,6 +418,9 @@ func (w *world) Run(ctx context.Context, file string, args []string, _ func(stri
 	}
 	service := rest[len(rest)-1]
 	image, pullPolicy := doc.Services[service].Image, doc.Services[service].PullPolicy
+	if extended := w.extended[service]; extended != "" {
+		image = extended
+	}
 	if o, ok := override.Services[service]; ok {
 		if o.Image != "" {
 			image = o.Image

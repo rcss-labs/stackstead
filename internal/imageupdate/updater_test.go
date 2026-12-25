@@ -992,3 +992,23 @@ func TestInterruptedTagChangeCanBeRolledBack(t *testing.T) {
 		t.Errorf("file = %q", e.file(t, "s"))
 	}
 }
+
+// The resolved image can come from a file the stack extends or includes, which
+// the cached configuration does not notice.
+func TestAnImageChangedInAnExtendedFileIsNoticed(t *testing.T) {
+	e := newEnv(t)
+	one(t, e, "healthy")
+	e.extended["web"] = "web:2"
+	e.publish("web:2", "two", "healthy")
+	op, out := e.update(t, auto("s", "web"))
+	if op.State != stacks.OpSucceeded || e.results(t, "s")["web"] != ResultUpdated {
+		t.Errorf("op = %+v\n%s", op, out)
+	}
+	expect(t, "web", e.running("s", "web"), []string{"two"})
+	e.extended["web"] = "web:3"
+	e.publish("web:3", "three", "healthy")
+	e.check(t)
+	if got := e.item(t, "s", "web").Image; got != "docker.io/library/web:3" {
+		t.Errorf("image = %q", got)
+	}
+}

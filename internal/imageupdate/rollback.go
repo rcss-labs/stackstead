@@ -193,6 +193,7 @@ func (s *Service) revertFile(ctx context.Context, r *run, st *step) (bool, error
 		return false, err
 	}
 	if st.prevImage == "" {
+		s.forget(r.entry.ComposePath)
 		config, err := s.resolve(ctx, r.entry.ComposePath, data)
 		if err != nil {
 			return false, err

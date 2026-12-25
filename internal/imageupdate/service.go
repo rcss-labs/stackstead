@@ -252,6 +252,19 @@ func (s *Service) resolve(ctx context.Context, path string, data []byte) (resolv
 	return out, nil
 }
 
+// loadFresh is loadStack without the cached configuration, which misses changes
+// to files the compose file extends or includes. Checks and updates use it.
+func (s *Service) loadFresh(ctx context.Context, e stacks.Entry) (stackInfo, error) {
+	s.forget(e.ComposePath)
+	return s.loadStack(ctx, e)
+}
+
+func (s *Service) forget(path string) {
+	s.mu.Lock()
+	delete(s.configs, path)
+	s.mu.Unlock()
+}
+
 // loadStack reads one stack's services, sorted by name.
 func (s *Service) loadStack(ctx context.Context, e stacks.Entry) (stackInfo, error) {
 	data, hash, err := s.cfg.Stacks.Raw(ctx, e.Name)

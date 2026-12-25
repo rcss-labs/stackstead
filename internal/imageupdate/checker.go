@@ -92,7 +92,7 @@ func (s *Service) runCheck(ctx context.Context, scope string) {
 		if scope != "" && e.Name != scope {
 			continue
 		}
-		info, err := s.loadStack(ctx, e)
+		info, err := s.loadFresh(ctx, e)
 		if err != nil {
 			s.cfg.Log.Warn("image check: read stack", "stack", e.Name, "err", err)
 			continue
