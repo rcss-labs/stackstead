@@ -156,14 +156,7 @@ func (c *Client) PullImage(ctx context.Context, ref string, out func(string)) er
 			return fmt.Errorf("pull failed: %s", msg)
 		}
 		if m.Status != "" && out != nil {
-			line := m.Status
-			if m.Progress != "" {
-				line += " " + m.Progress
-			}
-			if m.ID != "" {
-				line = m.ID + ": " + line
-			}
-			out(line)
+			out(m.statusLine())
 		}
 		return nil
 	})
