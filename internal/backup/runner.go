@@ -576,6 +576,13 @@ func (j *job) writeStackFiles(aw *Writer) error {
 	if err != nil {
 		return fmt.Errorf("list stacks: %w", err)
 	}
+	diagFresh, diagErr := d.Engine.Containers(ctx)
+	for _, c := range diagFresh {
+		d.Logger.Info("DIAG backup engine", "name", c.Name, "state", c.State)
+	}
+	for _, s := range summaries {
+		d.Logger.Info("DIAG backup summary", "stack", s.Name, "status", s.Status, "running", s.Running, "engineErr", diagErr)
+	}
 	j.listed = map[string]bool{}
 	running := map[string]bool{}
 	for _, s := range summaries {

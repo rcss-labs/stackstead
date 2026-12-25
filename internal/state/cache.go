@@ -176,6 +176,7 @@ func (c *Cache) session(ctx context.Context) (stable bool, err error) {
 			if !ok {
 				return stable, streamEnd(errs)
 			}
+			c.log.Info("DIAG event", "action", ev.Action, "name", ev.Name, "at", ev.Time.Format("15:04:05.000"))
 			if strings.HasPrefix(ev.Action, "exec_") {
 				continue // healthchecks emit these every interval; they change nothing
 			}
@@ -223,7 +224,13 @@ func streamEnd(errs <-chan error) error {
 // Projects in forced are published too even when their containers are
 // unchanged (a quick restart), once each together with the diff.
 func (c *Cache) resync(ctx context.Context, forced []string) error {
+	diagBegun := time.Now()
 	fresh, err := c.src.Containers(ctx)
+	var diagStates []string
+	for _, ct := range fresh {
+		diagStates = append(diagStates, ct.Name+"="+ct.State)
+	}
+	c.log.Info("DIAG resync", "took", time.Since(diagBegun), "err", err, "states", strings.Join(diagStates, " "))
 	if err != nil {
 		return err
 	}
