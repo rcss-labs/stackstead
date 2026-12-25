@@ -1,0 +1,40 @@
+.tab { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; }
+.scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table th, .table td { padding: 6px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }
+.table thead th { border-top: 0; color: var(--muted); font-family: var(--mono); font-weight: 500; }
+.table td[data-empty='true'] { color: var(--faint); }
+.service { display: block; font-family: var(--mono); }
+.orphan { display: flex; align-items: center; gap: 6px; color: var(--warning); font-weight: 400; }
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cell:hover { background: var(--hover); }
+.cell[data-override='true'] { color: var(--text); }
+.origin { color: var(--faint); font-size: 11px; }
+.dot { display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--accent); }
+.form { display: flex; flex-direction: column; gap: var(--space-3); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+
+/* Below 720px the grid becomes one card per row. */
+@media (max-width: 719px) {
+  .table, .table tbody, .table tr, .table th, .table td { display: block; }
+  .table thead { display: none; }
+  .table tr { margin-bottom: 10px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; }
+  .table th, .table td { border-top: 0; }
+  .table td::before { content: attr(data-label); display: block; color: var(--muted); font-family: var(--mono); }
+  .table td[data-empty='true'] { display: none; }
+  .cell { min-height: 44px; }
+}

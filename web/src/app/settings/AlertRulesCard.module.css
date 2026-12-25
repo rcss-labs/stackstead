@@ -1,0 +1,33 @@
+/* The table needs the whole card, not the right-hand column. */
+/* Doubled class: it must win over SettingsCard's own layout whatever order the stylesheets load in. */
+.card.card { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 10px; }
+.card.card > * { grid-column: 1; grid-row: auto; }
+.card.card > footer { order: 2; margin: 0; }
+.scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table th, .table td { padding: 6px 8px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }
+.table thead th { border-top: 0; color: var(--muted); font-weight: 500; }
+.kind { display: block; font-family: var(--mono); font-weight: 600; }
+.note { display: block; color: var(--muted); font-weight: 400; }
+.value { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.input {
+  width: 4.5rem;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.input[aria-invalid='true'] { border-color: var(--danger); }
+
+@media (max-width: 759px) {
+  .table, .table tbody, .table tr, .table th, .table td { display: block; }
+  .table thead { display: none; }
+  .table tr { margin-bottom: 10px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; }
+  .table th, .table td { border-top: 0; }
+  .table td::before { content: attr(data-label); display: block; color: var(--muted); }
+  .input { height: 44px; font-size: 16px; }
+}
