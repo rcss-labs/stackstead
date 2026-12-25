@@ -767,3 +767,22 @@ func TestManifestAcceptsPlatformsTheHostCanRun(t *testing.T) {
 		})
 	}
 }
+
+func TestSupportedChallengeFoundAmongSeveral(t *testing.T) {
+	s := fake(t)
+	s.Auth, s.Username, s.Password = regtest.AuthBasic, "bob", "fake-password"
+	digest, _ := s.PutImage("app", "1", regtest.Image{})
+	s.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") != "" {
+			return false
+		}
+		w.Header().Add("WWW-Authenticate", "Negotiate")
+		w.Header().Add("WWW-Authenticate", `Basic realm="fake"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		return true
+	}
+	got, err := regclient.NewClient(regclient.Options{Credentials: login}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+	if err != nil || got != digest {
+		t.Errorf("HeadDigest = %q, %v; want %q", got, err, digest)
+	}
+}
