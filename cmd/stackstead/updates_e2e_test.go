@@ -43,7 +43,7 @@ func TestE2EImageUpdates(t *testing.T) {
 		_, _ = dockerOutput("network", "rm", name+"_default")
 		_, _ = dockerOutput("rm", "-f", "-v", registryName)
 		out, _ := dockerOutput("image", "ls", "-q", "--no-trunc", "--filter", "label=io.stackstead.e2e="+name)
-		_, _ = dockerOutput("image", "rm", rollbackRef, repo+":1.0", repo+":1.1")
+		_, _ = dockerOutput("image", "rm", rollbackRef, repo+":1.0", repo+":1.1", repo+":held")
 		for _, id := range strings.Fields(string(out)) {
 			_, _ = dockerOutput("image", "rm", "-f", id)
 		}
@@ -95,11 +95,19 @@ func TestE2EImageUpdates(t *testing.T) {
 	// as if someone else had pushed it.
 	publish := func(tag, revision string, healthy bool) string {
 		t.Helper()
-		before := imageID(repo + ":" + tag)
+		// Docker's containerd image store drops an image with its last tag, so
+		// the current one is held by a second tag while the first moves.
+		local, held := repo+":"+tag, repo+":held"
+		if out, err := dockerOutput("tag", local, held); err != nil {
+			t.Fatalf("hold the local image: %v: %s", err, out)
+		}
 		built := build(tag, revision, healthy)
 		push(tag)
-		if out, err := dockerOutput("tag", before, repo+":"+tag); err != nil {
+		if out, err := dockerOutput("tag", held, local); err != nil {
 			t.Fatalf("restore the local tag: %v: %s", err, out)
+		}
+		if out, err := dockerOutput("image", "rm", held); err != nil {
+			t.Fatalf("release the held tag: %v: %s", err, out)
 		}
 		return built
 	}

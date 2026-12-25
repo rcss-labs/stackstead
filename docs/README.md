@@ -125,7 +125,7 @@ Authoritative sources, not copies:
 ## Versioning and releases
 
 - Releases use semantic-version git tags `vX.Y.Z` (release candidates `vX.Y.Z-rc.N`); the artifact version drops the `v`. See "Version strings" in [`RELEASING.md`](../deploy/release/RELEASING.md).
-- Each release page carries the binaries, the `.deb`, `.rpm` and macOS `.pkg`, `install.sh` and `SHA256SUMS`. Release notes live on the [GitHub releases page](https://github.com/rcss-labs/stackstead/releases); the latest is [v0.5.0](https://github.com/rcss-labs/stackstead/releases/tag/v0.5.0).
+- Each release page carries the binaries, the `.deb`, `.rpm` and macOS `.pkg`, `install.sh` and `SHA256SUMS`. Release notes live on the [GitHub releases page](https://github.com/rcss-labs/stackstead/releases).
 - Releases are **unsigned**. `SHA256SUMS` guards against corrupt or wrong downloads, not a compromised publisher ([details](install.md#verifying-a-download-by-hand)).
 - Releases are built and published by the manual `release` workflow in GitHub Actions. The runbook is [`deploy/release/RELEASING.md`](../deploy/release/RELEASING.md).
 - `stackstead version` and `/api/status` show the running version and commit.

@@ -145,7 +145,7 @@ database of its own.
 
 ## Install
 
-Latest release: **[0.3.0](https://github.com/rcss-labs/stackstead/releases/tag/v0.3.0)**.
+See the **[latest release](https://github.com/rcss-labs/stackstead/releases/latest)**.
 
 One command on a Linux server (systemd) or a Mac:
 
@@ -187,14 +187,15 @@ is root-equivalent on the host, so keep it on localhost or behind a TLS proxy.
 Paths, private registries, unit drop-ins, uninstall and purge are in
 [docs/install.md](docs/install.md).
 
-### What's new in 0.3.0
+### What's new in 0.8.0
 
-- **Update notice.** Settings shows when a newer release exists, with the command to install it.
-  The daily check can be turned off (`update_check: false`).
-- **`stackstead upgrade`.** Downloads the release, verifies it against `SHA256SUMS` and runs the
-  installer that matches how this host was installed.
+- **Image updates.** Finds newer images for your stacks, updates on request behind a health check
+  and rolls back when the new version does not come up.
+- **Notifications.** Alerts and failed operations in Telegram or any webhook, with rules for each
+  stack and service.
+- **Docker Engine 29.x** support (API up to 1.57). macOS 13 or later is now required.
 
-Full notes: [v0.3.0 release](https://github.com/rcss-labs/stackstead/releases/tag/v0.3.0).
+Notes for every version are on the [releases page](https://github.com/rcss-labs/stackstead/releases).
 
 ## Build from source
 
@@ -275,13 +276,12 @@ progress. Full reference: [docs/cli.md](docs/cli.md).
 
 ## Status
 
-Stackstead is young and under active development; the current release is
-[0.5.0](https://github.com/rcss-labs/stackstead/releases/tag/v0.5.0). The web UI, stack management, logs, metrics,
+Stackstead is young and under active development; the current version is on the
+[releases page](https://github.com/rcss-labs/stackstead/releases/latest). The web UI, stack management, logs, metrics,
 a command-line client, installers for Linux (amd64, arm64) and macOS (universal),
 and in-place upgrades with `stackstead upgrade` are in place. Every pull request
 runs the full test suite in GitHub Actions, and releases are built there by a
-manual workflow: they are unsigned and verified with `SHA256SUMS`. Designs for the next features are in
-[`docs/superpowers/specs/`](docs/superpowers/specs/).
+manual workflow: they are unsigned and verified with `SHA256SUMS`.
 
 ## Licence
 
