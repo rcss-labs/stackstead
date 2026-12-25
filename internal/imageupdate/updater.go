@@ -306,12 +306,17 @@ type step struct {
 	service   string
 	imageID   string // image to go back to
 	digest    string // its repository digest, to pull it again if it is gone
-	ref       string // image reference compose resolved to before the update
+	ref       string // reference imageID belongs to
 	prevImage string // image: text to restore; "" unless the tag changed
 	newImage  string // image: text the update wrote
 	replicas  int
-	tagBefore string // image the compose tag pointed at before this step
-	item      Item
+
+	// What abort undoes. It differs from the above when an earlier image is
+	// kept because the last update failed.
+	fileBefore string // image: text this step replaced; "" if it wrote nothing
+	pullRef    string // reference this step pulls
+	tagBefore  string // image pullRef pointed at before the pull
+	item       Item
 }
 
 // run is one update in progress.
@@ -476,16 +481,30 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 			return nil, false, err
 		}
 	}
-	st = &step{service: name, imageID: local.image.ID, digest: digest, ref: t.svc.image, replicas: len(local.containers)}
-	if t.newImage != "" {
-		st.prevImage, st.newImage = t.svc.literal, t.newImage
-	}
-	row := Rollback{Stack: r.stack, Service: name, ImageID: st.imageID, RepoDigest: digest, Ref: t.svc.image,
-		RollbackRef: rollbackRepo(r.project, name) + ":" + rollbackTag, PrevImage: st.prevImage, NewImage: st.newImage, CreatedAt: s.cfg.Now()}
+	row := Rollback{Stack: r.stack, Service: name, ImageID: local.image.ID, RepoDigest: digest, Ref: t.svc.image,
+		RollbackRef: rollbackRepo(r.project, name) + ":" + rollbackTag, CreatedAt: s.cfg.Now()}
 	_, row.Tag = splitImage(t.svc.image)
 	if keep {
-		st.imageID, st.digest = old.ImageID, old.RepoDigest
+		row = old
+	}
+	if t.newImage != "" {
+		// PrevImage must name the image that is kept, which is not always the
+		// one the file names now.
+		if row.PrevImage == "" {
+			row.PrevImage = row.Ref
+			if sameRef(t.svc.image, row.Ref) {
+				row.PrevImage = t.svc.literal
+			}
+		}
+		row.NewImage = t.newImage
+	}
+	st = &step{service: name, imageID: row.ImageID, digest: row.RepoDigest, ref: row.Ref,
+		prevImage: row.PrevImage, newImage: row.NewImage, replicas: len(local.containers)}
+	if keep {
 		r.log(name, "keeping the earlier rollback image: the last update of this service failed")
+		if err := s.cfg.Store.SaveRollback(record, row); err != nil {
+			return nil, false, err
+		}
 	} else {
 		if err := s.cfg.Engine.TagImage(ctx, row.ImageID, rollbackRepo(r.project, name), rollbackTag); err != nil {
 			return nil, false, fmt.Errorf("keep the current image: %w", err)
@@ -497,13 +516,12 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 	// undoRecord puts the previous rollback record back when this step ends up
 	// changing no container.
 	undoRecord := func() {
-		if keep {
-			return
-		}
 		if had {
-			if err := s.cfg.Engine.TagImage(record, old.ImageID, rollbackRepo(r.project, name), rollbackTag); err != nil {
-				r.log(name, "could not restore the earlier rollback tag: %v", err)
-				return // the row keeps matching the tag
+			if !keep {
+				if err := s.cfg.Engine.TagImage(record, old.ImageID, rollbackRepo(r.project, name), rollbackTag); err != nil {
+					r.log(name, "could not restore the earlier rollback tag: %v", err)
+					return // the row keeps matching the tag
+				}
 			}
 			if err := s.cfg.Store.SaveRollback(record, old); err != nil {
 				s.cfg.Log.Warn("restore rollback record", "err", err)
@@ -534,6 +552,7 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 			return st, false, fmt.Errorf("write the new tag: %w", err)
 		}
 		*hash = written
+		st.fileBefore = t.svc.literal
 		r.log(name, "set image: %s", t.newImage)
 	}
 
@@ -544,6 +563,7 @@ func (s *Service) updateService(ctx context.Context, r *run, t target, hash *str
 		return st, false, err
 	}
 	defer unlock()
+	st.pullRef = newRef
 	if before, err := s.cfg.Engine.InspectImage(ctx, newRef); err == nil {
 		st.tagBefore = before.ID
 	}
@@ -628,29 +648,34 @@ func (s *Service) writeImage(ctx context.Context, stack, service, image, hash st
 	return res.Hash, err
 }
 
-// abort undoes what a step did before recreating anything: the compose tag the
-// pull moved, or the tag written to the file.
+// abort undoes what a step did before recreating anything: the tag written to
+// the file and the local tag the pull moved, which other services may use.
 func (s *Service) abort(ctx context.Context, r *run, st *step, hash *string) {
 	ctx, cancel := context.WithTimeout(ctx, stepTimeout)
 	defer cancel()
-	if st.prevImage != "" {
-		written, err := s.writeImage(ctx, r.stack, st.service, st.prevImage, *hash)
+	if st.fileBefore != "" {
+		written, err := s.writeImage(ctx, r.stack, st.service, st.fileBefore, *hash)
 		if err != nil {
-			r.log(st.service, "could not restore image: %s in the compose file: %v", st.prevImage, err)
-			return
+			r.log(st.service, "could not restore image: %s in the compose file: %v", st.fileBefore, err)
+		} else {
+			*hash = written
 		}
-		*hash = written
-		return
 	}
 	if st.tagBefore == "" {
 		return
 	}
-	if now, err := s.cfg.Engine.InspectImage(ctx, st.ref); err == nil && now.ID != st.tagBefore {
-		repo, tag := splitImage(st.ref)
+	if now, err := s.cfg.Engine.InspectImage(ctx, st.pullRef); err == nil && now.ID != st.tagBefore {
+		repo, tag := splitImage(st.pullRef)
 		if err := s.cfg.Engine.TagImage(ctx, st.tagBefore, repo, tag); err != nil {
-			r.log(st.service, "could not move %s back: %v", st.ref, err)
+			r.log(st.service, "could not move %s back: %v", st.pullRef, err)
 		}
 	}
+}
+
+func sameRef(a, b string) bool {
+	x, errA := parseRef(a)
+	y, errB := parseRef(b)
+	return errA == nil && errB == nil && x == y
 }
 
 // recreate replaces the service's containers. It never pulls or builds, keeps

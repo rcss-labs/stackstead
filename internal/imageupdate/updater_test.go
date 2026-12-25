@@ -803,3 +803,84 @@ func TestUpdatePullsWhateverThePullPolicySays(t *testing.T) {
 		}
 	}
 }
+
+// A tag change after a failed update keeps the older good image, so the rollback
+// must also go back to the tag that image belongs to.
+func TestTagChangeAfterAFailedUpdateRollsBackToTheGoodTag(t *testing.T) {
+	for _, automatic := range []bool{true, false} {
+		e := newEnv(t)
+		hash := tagChange(t, e, "unhealthy")
+		original := e.file(t, "s")
+		req := tagRequest(hash)
+		req.AutoRollback = false
+		e.update(t, req) // 1.0 -> 1.1, broken, kept
+		e.publish("web:1.2", "newest", "unhealthy")
+		e.remoteTags["docker.io/library/web"] = []string{"1.0", "1.1", "1.2"}
+		e.clock.Advance(time.Hour)
+		e.check(t)
+		req = tagRequest(composefile.Hash([]byte(e.file(t, "s"))))
+		req.Services[0].Tag = "1.2"
+		req.AutoRollback = automatic
+		_, out := e.update(t, req)
+		if !automatic {
+			var op stacks.Operation
+			if op, out = e.rollback(t, "s", "web"); op.State != stacks.OpSucceeded {
+				t.Errorf("rollback = %+v\n%s", op, out)
+			}
+		}
+		expect(t, "web", e.running("s", "web"), []string{"old"})
+		if e.file(t, "s") != original {
+			t.Errorf("automatic %v: file = %q\n%s", automatic, e.file(t, "s"), out)
+		}
+		if got := e.tagged("web:1.1"); got != "new" {
+			t.Errorf("automatic %v: web:1.1 now points at %q", automatic, got)
+		}
+	}
+}
+
+func TestTagChangeAfterAFailedRebuildRollsBackTheFile(t *testing.T) {
+	e := newEnv(t)
+	tagChange(t, e, "unhealthy")
+	original := e.file(t, "s")
+	e.publish("web:1.0", "bad rebuild", "unhealthy")
+	req := auto("s", "web")
+	req.AutoRollback = false
+	e.update(t, req) // same tag, broken, kept
+	req = tagRequest(composefile.Hash([]byte(original)))
+	req.AutoRollback = false
+	e.update(t, req)
+	if op, out := e.rollback(t, "s", "web"); op.State != stacks.OpSucceeded {
+		t.Errorf("rollback = %+v\n%s", op, out)
+	}
+	expect(t, "web", e.running("s", "web"), []string{"old"})
+	if e.file(t, "s") != original {
+		t.Errorf("file = %q", e.file(t, "s"))
+	}
+}
+
+// A pull that moved a tag is undone when nothing was recreated from it: another
+// service may be using that tag.
+func TestAbandonedTagChangePutsThePulledTagBack(t *testing.T) {
+	e := newEnv(t)
+	hash := tagChange(t, e, "healthy")
+	e.pulled("web:1.1", e.build("web:1.1", "used elsewhere", "healthy"))
+	ids := make(chan string, 1)
+	e.onRun = func(_ context.Context, args []string) {
+		if args[0] == "pull" {
+			e.mu.Lock()
+			e.tags["docker.io/library/web:1.1"] = (fakeImage{name: "new"}).imageID()
+			e.local[(fakeImage{name: "new"}).imageID()] = true
+			e.mu.Unlock()
+			_ = e.ops.Cancel(<-ids)
+		}
+	}
+	op, err := e.svc.Start(context.Background(), tagRequest(hash))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids <- op.ID
+	_, out := e.wait(t, op)
+	if got := e.tagged("web:1.1"); got != "used elsewhere" {
+		t.Errorf("web:1.1 points at %q\n%s", got, out)
+	}
+}
