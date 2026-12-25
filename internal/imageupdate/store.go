@@ -48,6 +48,7 @@ type NewerTags struct {
 
 // ImageDetails describes one image as its publisher labelled it.
 type ImageDetails struct {
+	Digest        string    `json:"digest,omitempty"` // set for newer tags only
 	Created       time.Time `json:"created,omitzero"`
 	Version       string    `json:"version,omitempty"`
 	Revision      string    `json:"revision,omitempty"`
@@ -82,14 +83,14 @@ type Policy struct {
 }
 
 // Rollback is the image a service can go back to. PrevImage is the previous
-// `image:` text and FileHash the file version the update wrote; both are empty
-// unless the update changed the tag.
+// `image:` text and NewImage the one the update wrote; both are empty unless
+// the update changed the tag.
 type Rollback struct {
 	Stack, Service      string
 	ImageID, RepoDigest string
 	Ref, Tag            string
 	RollbackRef         string
-	PrevImage, FileHash string
+	PrevImage, NewImage string
 	CreatedAt           time.Time
 }
 
@@ -221,9 +222,9 @@ func (s *Store) SetSkip(ctx context.Context, stack, service, digest, tag string)
 // SaveRollback replaces the service's rollback image.
 func (s *Store) SaveRollback(ctx context.Context, r Rollback) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO rollback_images
-		(stack, service, image_id, repo_digest, ref, tag, created_at, rollback_ref, prev_image, file_hash)
+		(stack, service, image_id, repo_digest, ref, tag, created_at, rollback_ref, prev_image, new_image)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Stack, r.Service, r.ImageID, r.RepoDigest, r.Ref, r.Tag, unix(r.CreatedAt), r.RollbackRef, r.PrevImage, r.FileHash)
+		r.Stack, r.Service, r.ImageID, r.RepoDigest, r.Ref, r.Tag, unix(r.CreatedAt), r.RollbackRef, r.PrevImage, r.NewImage)
 	if err != nil {
 		return fmt.Errorf("save rollback image: %w", err)
 	}
@@ -237,7 +238,7 @@ func (s *Store) DeleteRollback(ctx context.Context, stack, service string) error
 
 // Rollbacks lists every rollback image, ordered by stack and service.
 func (s *Store) Rollbacks(ctx context.Context) ([]Rollback, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT stack, service, image_id, repo_digest, ref, tag, created_at, rollback_ref, prev_image, file_hash
+	rows, err := s.db.QueryContext(ctx, `SELECT stack, service, image_id, repo_digest, ref, tag, created_at, rollback_ref, prev_image, new_image
 		FROM rollback_images ORDER BY stack, service`)
 	if err != nil {
 		return nil, fmt.Errorf("list rollback images: %w", err)
@@ -247,7 +248,7 @@ func (s *Store) Rollbacks(ctx context.Context) ([]Rollback, error) {
 	for rows.Next() {
 		var r Rollback
 		var at int64
-		if err := rows.Scan(&r.Stack, &r.Service, &r.ImageID, &r.RepoDigest, &r.Ref, &r.Tag, &at, &r.RollbackRef, &r.PrevImage, &r.FileHash); err != nil {
+		if err := rows.Scan(&r.Stack, &r.Service, &r.ImageID, &r.RepoDigest, &r.Ref, &r.Tag, &at, &r.RollbackRef, &r.PrevImage, &r.NewImage); err != nil {
 			return nil, fmt.Errorf("list rollback images: %w", err)
 		}
 		r.CreatedAt = fromUnix(at)

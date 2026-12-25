@@ -33,7 +33,7 @@ const imageUpdatesSchema = `CREATE TABLE image_checks (
 		created_at   INTEGER NOT NULL,
 		rollback_ref TEXT    NOT NULL,
 		prev_image   TEXT    NOT NULL DEFAULT '',
-		file_hash    TEXT    NOT NULL DEFAULT '',
+		new_image    TEXT    NOT NULL DEFAULT '',
 		PRIMARY KEY (stack, service)
 	);
 	CREATE TABLE update_runs (
