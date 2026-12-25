@@ -42,7 +42,7 @@ func newImageUpdates(cfg config.Config, db *sql.DB, dockerEngine *engine.Client,
 	})
 	svc := imageupdate.New(imageupdate.Config{
 		Store: imageupdate.NewStore(db), Registry: client, Engine: dockerEngine, Compose: compose,
-		Stacks: stackSvc, Entries: registry, Ops: ops, Changes: cache.Subscribe, Log: logger,
+		Stacks: stackSvc, Entries: registry, Ops: ops, Changes: cache.Subscribe, Refresh: cache.Refresh, Log: logger,
 	})
 	stackSvc.OnRemove(svc.RemoveStack)
 	return svc

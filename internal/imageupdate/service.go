@@ -79,9 +79,11 @@ type Config struct {
 	Entries  Entries
 	Ops      *stacks.Ops
 	Changes  func() (<-chan state.Change, func())
-	Log      *slog.Logger
-	Now      func() time.Time
-	After    func(time.Duration) <-chan time.Time
+	// Refresh brings the shared container state up to date before a run ends; may be nil.
+	Refresh func(ctx context.Context) error
+	Log     *slog.Logger
+	Now     func() time.Time
+	After   func(time.Duration) <-chan time.Time
 }
 
 // Service is the image update centre.

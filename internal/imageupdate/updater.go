@@ -277,6 +277,7 @@ func (s *Service) startRun(stack, action, service string, services int, fn func(
 	}
 	ready := make(chan string, 1)
 	op, err := s.cfg.Ops.StartServiceTimeout(stack, action, service, timeout, func(ctx context.Context, out func(string)) error {
+		defer s.refresh(ctx)
 		return fn(ctx, <-ready, out)
 	})
 	if err != nil {
@@ -284,6 +285,20 @@ func (s *Service) startRun(stack, action, service string, services int, fn func(
 	}
 	ready <- op.ID
 	return op, nil
+}
+
+// refreshTimeout bounds how long the end of a run waits for the container state.
+const refreshTimeout = 3 * time.Second
+
+func (s *Service) refresh(ctx context.Context) {
+	if s.cfg.Refresh == nil {
+		return
+	}
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+	defer cancel()
+	if err := s.cfg.Refresh(rctx); err != nil {
+		s.cfg.Log.Warn("could not refresh the container state after an image update", "err", err)
+	}
 }
 
 // Start validates req and runs the update as an operation.
