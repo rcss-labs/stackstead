@@ -516,11 +516,16 @@ func projectContainers(project string) []string {
 // failureLogLines is how much of a server's log a failed test prints.
 const failureLogLines = 200
 
+type serverLog struct {
+	name   string
+	stderr *syncBuffer
+}
+
 // diagnoseOnFailure makes a failed test print what Docker knows about the
-// project's containers and the end of each server log, labelled by its key.
+// project's containers and the end of each server log.
 // Register it after the cleanup that removes the containers, so that it runs
 // before them.
-func diagnoseOnFailure(t *testing.T, project string, logs func() map[string]string) {
+func diagnoseOnFailure(t *testing.T, project string, logs func() []serverLog) {
 	t.Helper()
 	t.Cleanup(func() {
 		if !t.Failed() {
@@ -533,10 +538,10 @@ func diagnoseOnFailure(t *testing.T, project string, logs func() map[string]stri
 			out, err := dockerOutput("inspect", "--format", "{{.Name}} {{json .State}}", id)
 			t.Logf("docker state (err %v): %s", err, out)
 		}
-		for name, log := range logs() {
-			lines := strings.Split(strings.TrimRight(redact(log), "\n"), "\n")
+		for _, log := range logs() {
+			lines := strings.Split(strings.TrimRight(redact(log.stderr.String()), "\n"), "\n")
 			lines = lines[max(0, len(lines)-failureLogLines):]
-			t.Logf("last %d log lines of %s:\n%s", len(lines), name, strings.Join(lines, "\n"))
+			t.Logf("last %d log lines of %s:\n%s", len(lines), log.name, strings.Join(lines, "\n"))
 		}
 	})
 }
@@ -559,7 +564,7 @@ func dockerStack(t *testing.T, c *client, srv *e2eServer) {
 		_, _ = dockerOutput("network", "rm", name+"_default")
 		_, _ = dockerOutput("volume", "rm", name+"_data")
 	})
-	diagnoseOnFailure(t, name, func() map[string]string { return map[string]string{"the server": srv.stderr.String()} })
+	diagnoseOnFailure(t, name, func() []serverLog { return []serverLog{{"the server", srv.stderr}} })
 
 	c.expect(201, "POST", "/api/stacks", map[string]any{
 		"name": name, "services": []any{

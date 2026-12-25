@@ -639,14 +639,8 @@ func TestE2EBackupRestore(t *testing.T) {
 		_, _ = dockerOutput("volume", "rm", "-f", volume)
 	}
 	t.Cleanup(removeResources)
-	logs := map[string]*syncBuffer{"the server before the restore": srv.stderr}
-	diagnoseOnFailure(t, name, func() map[string]string {
-		out := map[string]string{}
-		for which, log := range logs {
-			out[which] = log.String()
-		}
-		return out
-	})
+	logs := []serverLog{{"the server before the restore", srv.stderr}}
+	diagnoseOnFailure(t, name, func() []serverLog { return logs })
 
 	api := newClient(t, r.base)
 	api.expect(204, "POST", "/api/login", map[string]string{"username": "admin", "password": password})
@@ -759,7 +753,7 @@ func TestE2EBackupRestore(t *testing.T) {
 		t.Fatalf("restore: exit %d\nstdout: %s\nstderr: %s", code, out, redact(errOut))
 	}
 
-	logs["the server after the restore"] = r.startServer().stderr
+	logs = append(logs, serverLog{"the server after the restore", r.startServer().stderr})
 	api = newClient(t, r.base)
 	api.expect(204, "POST", "/api/login", map[string]string{"username": "admin", "password": password})
 	deadline := time.Now().Add(120 * time.Second)
