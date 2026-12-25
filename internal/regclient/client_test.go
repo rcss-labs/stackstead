@@ -734,3 +734,36 @@ func TestPlainHTTPRegistryIsProbedForTLSAgain(t *testing.T) {
 		t.Errorf("%d plain and %d TLS requests, want 1 and 1", len(w.plain.Requests()), len(w.secure.Requests()))
 	}
 }
+
+func TestManifestAcceptsPlatformsTheHostCanRun(t *testing.T) {
+	arm := func(variant string) regtest.Image {
+		return regtest.Image{OS: "linux", Architecture: "arm", Variant: variant}
+	}
+	other := regtest.Image{OS: "linux", Architecture: "s390x"}
+	for name, tc := range map[string]struct {
+		host   regclient.Platform
+		images []regtest.Image
+		want   int
+	}{
+		"armv7 runs v6":               {regclient.Platform{OS: "linux", Architecture: "armv7l"}, []regtest.Image{other, arm("v5"), arm("v6")}, 2},
+		"arm without variant is v7":   {regclient.Platform{OS: "linux", Architecture: "armv7l"}, []regtest.Image{arm("v6"), arm("")}, 1},
+		"arm64 runs 32-bit arm":       {regclient.Platform{OS: "linux", Architecture: "aarch64"}, []regtest.Image{other, arm("v6"), arm("v7")}, 2},
+		"amd64 runs 386":              {regclient.Platform{OS: "linux", Architecture: "x86_64"}, []regtest.Image{other, {OS: "linux", Architecture: "386"}}, 1},
+		"amd64 is preferred over 386": {regclient.Platform{OS: "linux", Architecture: "x86_64"}, []regtest.Image{{OS: "linux", Architecture: "386"}, {OS: "linux", Architecture: "amd64"}}, 1},
+		"amd64 v1 is the plain amd64": {regclient.Platform{OS: "linux", Architecture: "x86_64"}, []regtest.Image{{OS: "linux", Architecture: "amd64", Variant: "v3"}, {OS: "linux", Architecture: "amd64", Variant: "v1"}}, 1},
+		"armv6 does not run v7":       {regclient.Platform{OS: "linux", Architecture: "armv6l"}, []regtest.Image{arm("v7")}, -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := fake(t)
+			_, manifests := s.PutIndex("app", "1", tc.images...)
+			m, err := regclient.NewClient(regclient.Options{}).Manifest(ctx, ref(t, s.Host()+"/app:1"), tc.host)
+			if tc.want < 0 {
+				wantKind(t, err, regclient.KindNotFound)
+				return
+			}
+			if err != nil || m.PlatformDigest != manifests[tc.want] {
+				t.Errorf("Manifest = %+v, %v; want platform %s of %v", m, err, manifests[tc.want], manifests)
+			}
+		})
+	}
+}

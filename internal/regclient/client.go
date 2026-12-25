@@ -192,14 +192,16 @@ func (c *Client) Manifest(ctx context.Context, ref Reference, platform Platform)
 	return out, nil
 }
 
-// normalizePlatform maps the daemon's machine names (/info) to the names used
-// in images.
+// normalizePlatform maps the daemon's machine names (/info) and the optional
+// variants to the names used in images.
 func normalizePlatform(p Platform) Platform {
 	switch p.Architecture {
 	case "x86_64", "x86-64":
 		p.Architecture = "amd64"
 	case "aarch64":
 		p.Architecture = "arm64"
+	case "armv8l":
+		p.Architecture, p.Variant = "arm", "v8"
 	case "armv7l", "armhf":
 		p.Architecture, p.Variant = "arm", "v7"
 	case "armv6l", "armel":
@@ -207,27 +209,69 @@ func normalizePlatform(p Platform) Platform {
 	case "i386", "i686":
 		p.Architecture = "386"
 	}
-	if p.Architecture == "arm64" && p.Variant == "v8" {
+	switch p.Architecture + "/" + p.Variant {
+	case "amd64/v1", "arm64/v8", "arm64/8":
 		p.Variant = ""
+	case "arm/", "arm/7":
+		p.Variant = "v7"
+	case "arm/5", "arm/6", "arm/8":
+		p.Variant = "v" + p.Variant
 	}
 	return p
 }
 
-// selectPlatform returns the digest of the entry for want, preferring an equal
-// variant, or "".
+// runnable lists the platforms a normalized host runs, best first, as the
+// daemon does when it picks an image to pull.
+func runnable(host Platform) []Platform {
+	list := []Platform{host}
+	add := func(architecture string, variants ...string) {
+		for _, variant := range variants {
+			list = append(list, Platform{OS: host.OS, Architecture: architecture, Variant: variant})
+		}
+	}
+	switch host.Architecture {
+	case "amd64":
+		switch host.Variant {
+		case "v4":
+			add("amd64", "v3", "v2", "")
+		case "v3":
+			add("amd64", "v2", "")
+		case "v2":
+			add("amd64", "")
+		}
+		add("386", "")
+	case "arm64":
+		add("arm", "v8", "v7", "v6", "v5")
+	case "arm":
+		switch host.Variant {
+		case "v8":
+			add("arm", "v7", "v6", "v5")
+		case "v7":
+			add("arm", "v6", "v5")
+		case "v6":
+			add("arm", "v5")
+		}
+	}
+	return list
+}
+
+// selectPlatform returns the digest of the best entry for want, or "".
 func selectPlatform(doc manifestDocument, want Platform) string {
 	want = normalizePlatform(want)
+	digests := map[Platform]string{}
 	fallback := ""
 	for _, m := range doc.Manifests {
 		got := normalizePlatform(Platform{OS: m.Platform.OS, Architecture: m.Platform.Architecture, Variant: m.Platform.Variant})
-		if got.OS != want.OS || got.Architecture != want.Architecture {
-			continue
+		if _, seen := digests[got]; !seen {
+			digests[got] = m.Digest
 		}
-		if got.Variant == want.Variant {
-			return m.Digest
-		}
-		if want.Variant == "" && fallback == "" {
+		if fallback == "" && want.Variant == "" && got.OS == want.OS && got.Architecture == want.Architecture {
 			fallback = m.Digest
+		}
+	}
+	for _, platform := range runnable(want) {
+		if digest := digests[platform]; digest != "" {
+			return digest
 		}
 	}
 	return fallback
