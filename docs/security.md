@@ -334,6 +334,25 @@ Compose interpolation output is never stored, returned or logged; image env,
 command and entrypoint and volume driver options are omitted. Names, labels,
 tags and Docker messages are rendered as text. See [Storage](api.md#storage).
 
+## Notifications
+
+Telegram bot tokens, webhook URLs, signing secrets and header values are
+stored in plain text in the database, which only the service user can read.
+The API never returns them (only `configured` and the last four characters),
+and they are removed from errors and logs. `stackstead db backup` copies do
+include them. [Backup archives](#backups-and-restore) do not: a restored host
+gets its channels without secrets and disabled, so it stays silent until you
+enter them again.
+
+Messages carry stack and service names, states, exit codes and the first line
+of a failed operation's error. Telegram is a third party that receives them.
+
+A signed-in user can make the server send requests to any URL, including
+addresses on your network and on loopback; this is intended, and signed-in
+users are already root-equivalent. The same user can point a saved webhook at
+another URL and so receive its stored headers. Connected servers cannot read
+or change notification settings.
+
 ## Backups and restore
 
 Backups are archives of the database, the files of every stack, optionally
@@ -357,12 +376,13 @@ the backup settings (or keep archives where only the Stackstead operator can
 read them). The settings screen warns while it is off.
 
 - **Credentials are never archived**, encrypted or not: the S3 secret key, the
-  GitHub token, the paired servers' outgoing credentials and the registry
-  secrets are removed from the archived database. A clone restored from an
+  GitHub token, the paired servers' outgoing credentials, the registry
+  secrets and the notification channel secrets are removed from the archived
+  database, and the channels are archived disabled. A clone restored from an
   archive therefore cannot write to the original's bucket, call its peers or
   push to its registries, even if the passphrase leaks. After a restore you
-  enter the S3 secret, the GitHub token and the registry credentials again and
-  pair the peers again. (`stackstead db backup` still copies the whole database,
+  enter the S3 secret, the GitHub token, the registry and notification channel
+  credentials again, re-enable the channels and pair the peers again. (`stackstead db backup` still copies the whole database,
   credentials included.)
 - **Format.** The archive stream is `gzip(tar)` sealed in 64 KiB chunks with
   ChaCha20-Poly1305. The key comes from your passphrase with Argon2id (64 MiB,

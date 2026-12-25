@@ -51,6 +51,7 @@ stackstead ops ls --running
 | `metrics <stack> [--from T] [--to T] [--step D] [--service S] [--live]` | resource history or a live feed |
 | `events` | follow container changes until interrupted |
 | `networks ls` | Docker networks |
+| `settings notifications status`, `settings notifications test [--channel ID]` | notification channels and current incidents; send a test message to one channel, or to every enabled one |
 | `settings metrics-token status\|rotate\|clear`, `settings password` | the `/metrics` token (printed once when created); change the account password |
 
 Details worth knowing:
@@ -276,7 +277,8 @@ one `<stack>/<service>  <kind>  <detail>` line per privileged setting, added
 capability, device or host mount found in the archived compose files, or
 `risks      none`; starting stacks that have such settings prints a warning
 before the confirmation. The archive does not hold the
-S3 secret key, GitHub token, or peer and registry credentials; enter them again
+S3 secret key, GitHub token, or peer, registry and notification channel
+credentials; enter them again
 afterwards. The command
 prints the archive summary and the existing volumes, networks, containers and
 stack directories it would overwrite, recreate, stop or keep, asks once, restores, and

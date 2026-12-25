@@ -75,6 +75,7 @@ without a platform to maintain.
   Docker events.
 - **What needs you, first.** Each screen opens with a plain answer and a ranked
   list of problems with the likely fix, and says so when it cannot confirm health.
+- **Notifications.** Telegram or webhook messages when a service turns unhealthy or crash-loops, an operation fails or the disk runs low, and again once it is fixed.
 - **Activity.** Docker events, operations, actions and backup runs in one timeline,
   stating how far back each source reaches.
 - **Ports directory.** Every published port on the host, and the next free one.

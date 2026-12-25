@@ -46,6 +46,7 @@ from connected servers also carry a `"code"`; see [Connected servers](#connected
 | `DELETE /api/networks/{id}` | remove an unused, unmanaged network (204), by ID or name |
 | `GET /api/host/disk-forecast` | days until the stacks disk is full: `{daysLeft, sampledDays}`; see [Dashboard data](#dashboard-data) |
 | `GET /api/host/interfaces` | IPv4 host interfaces for LAN network setup; see [Networks](#networks) |
+| `/api/notifications/...`, `/api/stacks/{name}/notifications...` | Telegram and webhook notifications; see [Notifications](#notifications) |
 | `GET /api/events` | container changes and Docker container events as they happen (SSE) |
 | `POST /api/password` | change the signed-in user's password (`{current, new}`; 204) |
 | `GET /api/settings/metrics-token` | whether a scrape token exists, `{configured}` (never the token) |
@@ -740,6 +741,75 @@ literal lowercase prefix, `scope` an exact match, and `limit` is 1–500 (defaul
 bytes are plan estimates. Rows persist for 365 days and are pruned hourly.
 A failed log write is reported in operation output but cannot undo a deletion.
 
+## Notifications
+
+Routes exist on every server and need a session; a connected server is refused
+all of them. Bodies are JSON. Durations are whole seconds, times are RFC 3339
+or `null`, and a validation error is `422 {error, fields: [{field, message}]}`.
+
+| Route | Body and answer |
+| --- | --- |
+| `GET /api/notifications/channels` | the channels: `id` (number), `name`, `type` (`telegram` or `webhook`), `enabled`, `minSeverity` (`danger`, `warning`, `info`), `config` (`{chatId}`, or `{headers: [name]}`), `secrets`, `createdAt`, `lastOkAt`, `lastErrorAt`, `lastError`, `failingSince` |
+| `POST /api/notifications/channels` | `{name, type, enabled, minSeverity, config, secrets}`, answers 201. At most 20 channels |
+| `PUT /api/notifications/channels/{id}` | the same body. An omitted or `null` secret keeps the stored one, `""` clears an optional one; a header left out of `config.headers` is dropped. The type cannot change |
+| `DELETE /api/notifications/channels/{id}` | 204 |
+| `POST /api/notifications/test` | `{channelId?, name?, type, config, secrets}`, omitted secrets coming from `channelId`; `{ok: true}`, or 502 with the channel's error |
+| `POST /api/notifications/telegram/chats` | `{botToken?, channelId?}`; `[{id, type, title}]` |
+| `GET`, `PUT /api/notifications/settings` | `{publicUrl}`: the address links in messages start with; `""` means no links |
+| `GET /api/notifications/rules` | `{defaults: {kind: effective}, global: {kind: fields}}`: the built-in values, and only what you set |
+| `PUT /api/notifications/rules/global/{kind}` | the rule's fields; replaces the whole row, so `{}` resets it |
+| `GET /api/stacks/{name}/notifications` | `{stack: {kind: {fields, effective}}, services: {name: {kind: {fields, effective, orphaned}}}}` |
+| `PUT`, `DELETE /api/stacks/{name}/notifications/{kind}` | set (replaces the row) or clear a stack override |
+| `PUT`, `DELETE /api/stacks/{name}/services/{service}/notifications/{kind}` | the same for one service |
+| `GET /api/notifications/status` | `{enabled, channels, incidents, recent}`; `recent` holds the last 50 deliveries since the server started |
+
+Secrets (`botToken`, `url`, `signingSecret`, `headers`) are write-only: reads
+return `{configured, hint}`, where the hint is the last four characters.
+Test sends and chat lookups share a limit of one per 5 seconds per session
+(429).
+
+Rule fields are `enabled`, `graceSeconds` (0 to 3600), `recoveryHoldSeconds`
+(0 to 3600), `flapCount` (2 to 50), `flapWindowSeconds` (300 to 21600),
+`restartThreshold` (1 to 100, `restart_loop`), `diskFreePercent` (1 to 50) and
+`diskFreeBytes` (at least 1 GiB, both `disk_low`). An absent field is
+inherited: service, then stack, then global, then the built-in value. An
+effective rule has every field, plus `source` naming where each came from.
+
+| Kind | Default | Levels | Grace |
+| --- | --- | --- | --- |
+| `unhealthy` | on | global, stack, service | 2 min |
+| `restart_loop` | on | global, stack, service | none |
+| `op_failed` (only `enabled`) | on | global, stack | none |
+| `disk_low`, `backup_failed`, `backup_partial` | on | global | none |
+| `docker_disconnected` | on | global | 1 min |
+| `metrics_degraded` | off | global | none |
+| `parse_error` | off | global, stack | none |
+
+Recovery hold is 2 minutes; more than 4 changes in 30 minutes send one
+"flapping" message and then nothing until the problem has been stable that
+long. Only `danger` problems and tests make a sound.
+
+### Webhook payload
+
+Each event is a `POST` with `User-Agent: stackstead/<version>`, your headers,
+and this body:
+
+```json
+{"version":1,"type":"open","kind":"unhealthy","severity":"danger","stack":"media","service":"jellyfin",
+ "container":"media-jellyfin-1","message":"jellyfin is unhealthy","since":"2026-10-18T14:02:00Z",
+ "at":"2026-10-18T14:04:00Z","silent":false,"url":null,"channel":null}
+```
+
+`type` is `open`, `recovered`, `flapping`, `channel_failing`,
+`channel_recovered` or `test`. Any 2xx means delivered. 408, 429 (with
+`Retry-After`) and 5xx are retried, up to 4 attempts; other statuses are not,
+and redirects are not followed.
+
+With a signing secret the request also carries `X-Stackstead-Timestamp` (Unix
+seconds) and `X-Stackstead-Signature: sha256=<hex>`, the HMAC-SHA256 of
+`<timestamp>.<raw body>`. To verify: compute it over the bytes received,
+compare in constant time, and reject timestamps more than 5 minutes old.
+
 ## Observability
 
 Stackstead follows Docker's event stream to keep container status current, so
@@ -884,6 +954,12 @@ holders of a clashing port) are separate alerts. The list is recomputed at
 most once every 5 seconds; a failure reading the registry is a `500`
 `{error}`. `port_clash` compares the host port and protocol, not the bind
 address.
+`disk_low` (danger) covers the filesystems of the stacks folder, the data
+folder and Docker's root directory, one alert per filesystem: it fires under
+10% or 5 GiB free and clears only from 15% and 7 GiB (the lines follow the
+`disk_low` [notification rule](#notifications)). `notify_failing` (warning)
+names a notification channel whose deliveries fail. The restart threshold of
+`restart_loop` follows its notification rule too.
 
 | `kind` | Severity | Message |
 | --- | --- | --- |
