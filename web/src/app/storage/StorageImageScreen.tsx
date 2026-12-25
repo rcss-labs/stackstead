@@ -11,6 +11,7 @@ import { Tag } from '../components/Tag';
 import { useStore } from '../hooks/useStore';
 import { useServer } from '../servers/ServerContext';
 import { CleanupDialog } from './CleanupDialog';
+import { imageStatusText } from './ImageRows';
 import { ConsumersCard, DeclarationsCard, LabelsDetails } from './DetailSections';
 import styles from './DetailScreen.module.css';
 import { useStorageRefresh } from './useStorageRefresh';
@@ -60,7 +61,7 @@ export function StorageImageScreen({ id }: { id: string }) {
         <h1 ref={headingRef} tabIndex={-1} className={styles.title}>{title}</h1>
         {item && (
           <>
-            <Tag>{item.containers.length ? 'in use' : item.dangling ? 'dangling' : 'no containers'}</Tag>
+            <Tag>{imageStatusText(item)}</Tag>
             <CopyButton text={item.id} label="Copy image ID" />
             <Button variant="danger" className={styles.deleteButton} disabledReason={reason} onClick={() => setCleanup({ kind: 'image', ref: item.id })}>
               Delete
@@ -74,6 +75,14 @@ export function StorageImageScreen({ id }: { id: string }) {
         </p>
       ) : item ? (
         <>
+          {item.protection && (
+            <p className={styles.muted}>
+              kept to roll back a service of{' '}
+              <Link className={styles.link} to={href(`/stacks/${encodeURIComponent(item.protection.stack)}`)}>
+                {item.protection.stack}
+              </Link>
+            </p>
+          )}
           <dl className={`${styles.card} ${styles.dl}`}>
             <dt>Tags</dt>
             <dd>{item.tags.join(', ') || '—'}</dd>

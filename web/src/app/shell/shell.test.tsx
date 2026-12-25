@@ -137,7 +137,7 @@ describe('Sidebar', () => {
     const names = within(screen.getByRole('navigation', { name: 'Main' }))
       .getAllByRole('link')
       .map((a) => a.getAttribute('aria-label'));
-    expect(names).toEqual(['Overview', 'Containers', 'Activity', 'Images', 'Networks', 'Storage', 'Backups', 'New stack', 'Import', 'Settings']);
+    expect(names).toEqual(['Overview', 'Containers', 'Activity', 'Images', 'Networks', 'Storage', 'Updates', 'Backups', 'New stack', 'Import', 'Settings']);
     expect(screen.getByRole('link', { name: 'Activity' }).getAttribute('href')).toBe('/activity');
     expect(screen.getByRole('link', { name: 'Backups' }).getAttribute('href')).toBe('/backups');
     expect(screen.getByText('Resources')).toBeTruthy();

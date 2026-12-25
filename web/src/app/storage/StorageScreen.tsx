@@ -68,7 +68,7 @@ const IMAGE_COLUMNS = [
   { key: 'image', label: 'Image', width: 'minmax(220px, 1.6fr)' },
   { key: 'size', label: 'Size', width: '100px' },
   { key: 'usedBy', label: 'Used by', width: 'minmax(160px, 1.2fr)' },
-  { key: 'status', label: 'Status', width: '120px' },
+  { key: 'status', label: 'Status', width: '150px' },
   { key: 'actions', label: 'Actions', width: '90px' },
 ];
 const VOLUME_COLUMNS = [{ ...IMAGE_COLUMNS[0], key: 'name', label: 'Volume' }, ...IMAGE_COLUMNS.slice(1)];
@@ -172,7 +172,7 @@ export function StorageScreen() {
   const volumePage = pageView(shownVolumes, page);
   const cachePage = pageView(shownCache, page);
   const kindError = data?.errors[kind === 'layers' ? 'overview' : kind] ?? '';
-  const candidates = images.filter((image) => image.dangling && !image.containers.length);
+  const candidates = images.filter((image) => image.dangling && !image.containers.length && !image.protection);
   const imagesFailed = Boolean(data?.errors.images);
   // A failed list has no candidates, so "(0 · …)" would be a false count.
   const danglingLabel = imagesFailed ? 'Clean up dangling images' : `Clean up dangling images (${candidates.length} · ${imageReclaimRange(candidates)})`;

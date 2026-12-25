@@ -37,6 +37,8 @@ export function reclaimText(reclaim: StorageReclaim): string {
 export function deleteDisabledReason(row: StorageImage | StorageVolume, dockerDown = false): string | undefined {
   if (dockerDown) return 'Docker is unavailable';
   if (row.containers.length) return `used by ${row.containers.length} container${row.containers.length === 1 ? '' : 's'}`;
+  // Before the tags rule: a rollback tag is why this image has several, and it cannot be removed here.
+  if ('tags' in row && row.protection?.reason === 'rollback') return `kept to roll back stack ${row.protection.stack}`;
   // Docker refuses an unforced delete by id while an image has several tags, and Stackstead never forces.
   if ('tags' in row && row.tags.length > 1) return `has several tags (${row.tags.join(', ')}) — delete its tags individually from the CLI or Docker`;
   if ('protection' in row && row.protection) {

@@ -263,6 +263,14 @@ describe('CleanupDialog', () => {
     expect(phrase.parentElement?.textContent).toBe(`${plan.confirmPhrase} not exact`);
   });
 
+  it('words a rollback protection for a reader', async () => {
+    fake.restore();
+    fake = installFakeFetch({ 'POST /api/storage/plans': { body: { ...plan, protected: [{ kind: 'image', id: 'sha256:ab', ref: '0123456789ab', reason: 'rollback', stack: 'media', stackState: 'running' }] } } });
+    open();
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog.textContent).toContain('kept for rollback · media (running)'));
+  });
+
   it('words protected items as reason · stack (state) with a human state', async () => {
     plan.protected = [{ ...plan.protected[0], stackState: 'not-deployed' }];
     open();

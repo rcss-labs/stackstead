@@ -204,7 +204,14 @@ export function createOperationStream(id: string, deps: OperationStreamDeps = {}
 }
 
 /** Display-only tone for an output line: docker compose success marks and error wording. */
-export function outputTone(line: string): 'success' | 'danger' | undefined {
+/** What a stack operation ran; image updates are several compose commands, so they are named instead. */
+export function operationCommand(op: { action: string; service?: string }): string {
+  if (op.action === 'update' || op.action === 'rollback') return `image ${op.action}`;
+  return `docker compose ${op.action}${op.service ? ` --build ${op.service}` : ''}`;
+}
+
+export function outputTone(line: string): 'success' | 'warning' | 'danger' | undefined {
+  if (line.includes('rolled back') || line.includes('rolling back')) return 'warning';
   if (line.includes('✔')) return 'success';
   if (line.includes('✘') || line.includes('Error') || line.includes('error:') || line.includes('failed')) return 'danger';
   return undefined;

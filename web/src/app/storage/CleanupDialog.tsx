@@ -238,7 +238,7 @@ export function CleanupDialog({ request, onClose, onFinished }: CleanupDialogPro
                           <li key={`${item.kind}:${item.id}`} className={styles.protected}>
                             <span className={styles.mono}>{item.ref}</span>
                             <span>
-                              {item.reason}
+                              {item.reason === 'rollback' ? 'kept for rollback' : item.reason}
                               {item.stack && (
                                 <>
                                   {' · '}

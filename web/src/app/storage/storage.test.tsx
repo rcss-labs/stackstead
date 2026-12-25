@@ -233,6 +233,17 @@ describe('Storage screen', () => {
     expect(screen.getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled')).toBeNull();
   });
 
+  it('shows a kept rollback image as protected, with its stack, no Delete and outside the dangling cleanup', async () => {
+    state.imageRows = [image({ tags: [], dangling: true, protection: { reason: 'rollback', stack: 'media' } })];
+    mountAt('/storage?tab=images');
+    const row = (await screen.findByText('unused · protected')).closest('[role="row"]') as HTMLElement;
+    const nameCell = within(row).getAllByRole('cell')[0]!;
+    expect(nameCell.textContent).toContain('kept to roll back stack media');
+    expect(within(nameCell).getByRole('link', { name: 'media' }).getAttribute('href')).toBe('/stacks/media');
+    expect(within(row).queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Clean up dangling images/ }).textContent).toContain('(0 ·');
+  });
+
   it('Docker down soft-disables every cleanup control with a reason', async () => {
     const { live } = await liveMocks();
     mountAt('/storage?tab=volumes');

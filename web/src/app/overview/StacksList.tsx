@@ -3,6 +3,7 @@ import { failingServices } from '$lib/dashboard/issues';
 import { filterByQuery, groupStacks } from '$lib/dashboard/overview';
 import { ICONS } from '$lib/shell/icons';
 import { PanelLabel } from '../components/PanelLabel';
+import { useImageUpdates } from '../hooks/useImageUpdates';
 import { StackRow } from './StackRow';
 import styles from './StacksList.module.css';
 
@@ -35,6 +36,9 @@ export function StacksList({ items, alerts, summary, usageOf, query, onQuery, ru
   const columns = serverOf ? FLEET_COLUMNS : COLUMNS;
   const visible = filterByQuery(items, query);
   const groups = groupStacks(visible);
+  // Lists that span servers show none: a stack name is only unique within one server.
+  const imageUpdates = useImageUpdates(!serverOf)?.services;
+  const updatable = (name: string) => imageUpdates?.filter((u) => u.stack === name && u.status === 'update_available' && u.policy !== 'off').map((u) => u.service);
 
   return (
     <section className={styles.card}>
@@ -75,6 +79,7 @@ export function StacksList({ items, alerts, summary, usageOf, query, onQuery, ru
                 return (
                   <StackRow
                     key={key}
+                    updates={updatable(s.name)}
                     stack={s}
                     failing={failingServices(alerts, s.name)}
                     usage={usageOf ? usageOf(s) : summary?.stacks[s.project]}

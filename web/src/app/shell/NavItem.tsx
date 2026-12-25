@@ -9,14 +9,16 @@ export interface NavItemProps {
   current: boolean;
   count?: number | string;
   alert?: boolean;
+  /** The count is news (available updates): shown in the info tone and read out as "N available". */
+  available?: boolean;
 }
 
-export function NavItem({ entry, current, count, alert = false }: NavItemProps) {
+export function NavItem({ entry, current, count, alert = false, available = false }: NavItemProps) {
   return (
     <Link
       to={entry.href}
       className={styles.item}
-      aria-label={alert ? `${entry.label}, needs attention` : entry.label}
+      aria-label={alert ? `${entry.label}, needs attention` : available ? `${entry.label}, ${count} available` : entry.label}
       title={entry.label}
       aria-current={current ? 'page' : undefined}
       data-current={current ? 'true' : undefined}
@@ -30,7 +32,7 @@ export function NavItem({ entry, current, count, alert = false }: NavItemProps) 
       </span>
       {alert && <Led tone="danger" pulse size={7} />}
       {count !== undefined && (
-        <span className={styles.count} aria-hidden="true">
+        <span className={styles.count} data-available={available || undefined} aria-hidden="true">
           {count}
         </span>
       )}

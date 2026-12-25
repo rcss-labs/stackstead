@@ -48,6 +48,7 @@
 
 .line { white-space: pre-wrap; overflow-wrap: anywhere; }
 .line[data-tone='success'] { color: var(--success); }
+.line[data-tone='warning'] { color: var(--warning); }
 .line[data-tone='danger'] { color: var(--danger); }
 .line[data-kind='note'], .line[data-kind='gap'] { color: var(--muted); font-style: italic; }
 
