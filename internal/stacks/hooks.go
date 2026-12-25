@@ -14,6 +14,20 @@ func (o *Ops) OnFinish(fn func(Operation)) {
 	o.onFinish = append(o.onFinish, fn)
 }
 
+// Announce tells the OnFinish hooks about work that succeeded outside the
+// manager, as if an operation with that action had just ended. It is kept in
+// no history and has no id.
+func (o *Ops) Announce(stack, action string) {
+	o.mu.Lock()
+	now := o.now()
+	hooks := slices.Clone(o.onFinish)
+	o.mu.Unlock()
+	info := Operation{Stack: stack, Action: action, State: OpSucceeded, StartedAt: now, EndedAt: now, ExitCode: -1}
+	for _, fn := range hooks {
+		fn(info)
+	}
+}
+
 // OnRemove registers fn to be called inside the remove operation, after the
 // stack has been unregistered, so other packages can drop what they keep about
 // it. An error is logged and does not fail the removal.

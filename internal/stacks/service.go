@@ -641,7 +641,13 @@ func (s *Service) StartAfterBackup(ctx context.Context, stack string, out func(s
 		return err
 	}
 	defer unlock()
-	return s.runCompose(ctx, e.ComposePath, composeArgs["start"], out)
+	if err := s.runCompose(ctx, e.ComposePath, composeArgs["start"], out); err != nil {
+		return err
+	}
+	// The stop before the backup was an operation; without this the stack
+	// would still count as stopped on purpose.
+	s.ops.Announce(stack, "start")
+	return nil
 }
 
 // StopForRestore runs `docker compose stop` for a stack a backup restore is

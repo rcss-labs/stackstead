@@ -65,3 +65,28 @@ func TestOnRemoveRunsAfterUnregisterAndNotOnFailure(t *testing.T) {
 		}
 	}
 }
+
+// A backup stops a stack through the operations manager and starts it again
+// outside it. Whoever was told about the stop must hear about the start too,
+// or the stack counts as stopped on purpose for good.
+func TestStartAfterBackupReportsTheStart(t *testing.T) {
+	h := newHarness(t)
+	setupWeb(t, h)
+	var got []stacks.Operation
+	h.ops.OnFinish(func(op stacks.Operation) { got = append(got, op) })
+
+	if err := h.svc.StartAfterBackup(t.Context(), "web", func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Stack != "web" || got[0].Action != "start" || got[0].State != stacks.OpSucceeded {
+		t.Fatalf("hooks got %+v, want one succeeded start of web", got)
+	}
+
+	h.compose.runErr = errors.New("compose exploded")
+	if err := h.svc.StartAfterBackup(t.Context(), "web", func(string) {}); err == nil {
+		t.Fatal("want the compose error")
+	}
+	if len(got) != 1 {
+		t.Fatalf("a failed start was reported as started: %+v", got[1:])
+	}
+}
