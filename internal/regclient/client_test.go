@@ -913,3 +913,17 @@ func TestHeadDigestUsesGetWhereHeadIsNotSupported(t *testing.T) {
 		}
 	}
 }
+
+func TestTagListLinkToAnotherSchemeRefused(t *testing.T) {
+	w := newInsecureWorld(t) // plain HTTP would be allowed to it
+	w.secure.Intercept = func(rw http.ResponseWriter, _ *http.Request) bool {
+		rw.Header().Set("Link", `<http://registry.test/v2/app/tags/list?last=1>; rel="next"`)
+		_, _ = rw.Write([]byte(`{"tags":["1"]}`))
+		return true
+	}
+	_, _, err := w.client.Tags(ctx, ref(t, "registry.test/app:1"))
+	wantKind(t, err, regclient.KindProtocol)
+	if got := count(w.secure, "GET", "/tags/list"); got != 1 {
+		t.Errorf("%d tag list requests, want 1", got)
+	}
+}
