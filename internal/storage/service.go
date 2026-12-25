@@ -23,6 +23,11 @@ type InventoryEngine interface {
 type StackRegistry interface {
 	List(context.Context) ([]stacks.Entry, error)
 }
+
+// RollbackSource lists the images image updates need to roll back.
+type RollbackSource interface {
+	RetainedImages(context.Context) ([]RollbackImage, error)
+}
 type DeclarationSource interface {
 	Get(context.Context, stacks.Entry) StackDeclarations
 }
@@ -35,6 +40,7 @@ type ServiceConfig struct {
 	Actions                ActionWriter
 	Registry               StackRegistry
 	Declarations           DeclarationSource
+	Rollbacks              RollbackSource
 	Now                    func() time.Time
 	ListTimeout, DFTimeout time.Duration
 }
@@ -143,6 +149,13 @@ func (s *Service) loadLists(ctx context.Context) (in Inputs, err error) {
 	}
 	in.RegisteredProjects = map[string]string{}
 	in.Stacks = []StackDeclarations{}
+	if s.cfg.Rollbacks != nil {
+		// A failure is carried, not returned: the screens still load, image
+		// cleanup is refused.
+		if in.Rollbacks, err = s.cfg.Rollbacks.RetainedImages(ctx); err != nil {
+			in.Rollbacks, in.RollbacksUnknown, err = nil, true, nil
+		}
+	}
 	if s.cfg.Registry == nil {
 		return in, nil
 	}

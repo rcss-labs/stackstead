@@ -119,7 +119,7 @@ jobs:
           retention-days: 14
 
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   # make lint: golangci-lint (.golangci.yml) on the Go lines a change touches, and oxlint on all of
   # web/. On a pull request the base is main; on main (and for a release) it is the previous commit.

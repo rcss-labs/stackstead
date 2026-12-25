@@ -46,6 +46,7 @@ from connected servers also carry a `"code"`; see [Connected servers](#connected
 | `DELETE /api/networks/{id}` | remove an unused, unmanaged network (204), by ID or name |
 | `GET /api/host/disk-forecast` | days until the stacks disk is full: `{daysLeft, sampledDays}`; see [Dashboard data](#dashboard-data) |
 | `GET /api/host/interfaces` | IPv4 host interfaces for LAN network setup; see [Networks](#networks) |
+| `/api/notifications/...`, `/api/stacks/{name}/notifications...` | Telegram and webhook notifications; see [Notifications](#notifications) |
 | `GET /api/events` | container changes and Docker container events as they happen (SSE) |
 | `POST /api/password` | change the signed-in user's password (`{current, new}`; 204) |
 | `GET /api/settings/metrics-token` | whether a scrape token exists, `{configured}` (never the token) |
@@ -249,7 +250,10 @@ and no session cookie:
 A credential that is no longer paired gets `401 {"error": "...", "code": "peer_not_paired"}`.
 A peer credential is refused with `403 {"code": "peer_forbidden"}` on
 `/api/peers`, `/api/settings`, `/api/password`, `/api/logout`, `/api/setup`,
-`/api/servers` and `/api/fleet`.
+`/api/servers`, `/api/fleet`, `/api/notifications` and the notification rules of a
+stack or service (`/api/stacks/{name}/notifications`,
+`/api/stacks/{name}/services/{service}/notifications`). `PUT /api/updates/settings`
+answers 403 to a peer too, and `GET /api/alerts` leaves out `notify_failing`.
 
 Forwarding, with a session cookie:
 
@@ -654,6 +658,74 @@ run. If the staged restore cannot be installed, or that file cannot be read,
 the server refuses to start and says why. An upload still in progress when
 setup completes is discarded when it ends (409).
 
+## Image updates
+
+The update centre (`/updates`) detects when the image behind a stack service has
+a newer build of its tag or a newer version tag, and updates it behind a health
+gate. Every route needs a session; every POST and PUT needs a JSON body (`{}` is
+allowed). Connected servers may use them like other stack routes, except that
+they cannot change the check interval (403).
+
+| Method and path | Response or purpose |
+| --- | --- |
+| `GET /api/updates` (`?stack=`) | `{checking, lastRunAt, nextRunAt, intervalSeconds, services}`, sorted by stack then service; 503 when the records cannot be read |
+| `GET /api/stacks/{name}/updates` | the same for one stack plus `history`, its newest 20 runs |
+| `GET /api/stacks/{name}/services/{service}/changes?tag=` | `{digest, created, version, revision, title, url, documentation, releaseUrl}` of a newer tag, or without `tag` of the newer build |
+| `POST /api/updates/check` `{stack?}` | starts or joins a check; 202 `{checking:true}` |
+| `POST /api/stacks/{name}/updates` | `{services:[{service,tag?}], autoRollback?, hash?}`; 202 operation `update` |
+| `POST /api/stacks/{name}/updates/preview` | the same body; `content` is the compose file as the tag change would write it, `hash` that of the current file; nothing is written |
+| `POST /api/stacks/{name}/services/{service}/rollback` | back to the previous image; 202 operation `rollback` |
+| `PUT /api/stacks/{name}/services/{service}/update-policy` | `{policy}`; 200 service |
+| `PUT /api/stacks/{name}/services/{service}/update-skip` | `{digest?, tag?}`; 200 service. `DELETE` clears it |
+| `GET`/`PUT /api/updates/settings` | `{intervalSeconds}`: 0 (off) or 3600 to 604800; default 21600 |
+
+A service has `image`, `policy`, `status`, `hasHealthcheck` and
+`healthTimeoutSeconds` (both null when unknown), `current` and `available`
+(`digest`, `created`, `version`, `revision`, `title`, `url`, `documentation`;
+the labelled values are the publisher's own claims), `newerTags`
+`{patch,minor,major}`, `tagEditable`, `skipped`, `checkedAt`, `errorKind`,
+`error`, `rollback` and `lastRun`. A check reuses a result less than 5 minutes
+old.
+
+**Statuses:** `up_to_date`, `update_available`, `skipped`, `unchecked` (no check
+yet), `not_deployed`, `pinned` (digest reference, never checked), `build_only`,
+`local_only` (not from a registry), `library`, `off` and `error`. `errorKind` is
+`auth`, `not_found`, `rate_limited`, `network` or `protocol`; a failed check
+keeps the earlier result.
+
+**Policies:** `manual` (default, can be updated here), `notify` (checked, not
+updated here) and `off` (not checked). Nothing is updated unless someone asks.
+
+**Updating.** No `services` means every `manual` service with an update.
+Services are updated one at a time, dependencies first, whatever order the
+request has. `tag` must be one of `newerTags` and needs `hash` from
+`GET …/compose`; it rewrites `image:`. Refusals happen before anything starts:
+400 (bad tag, missing hash), 404, 409 (policy, pinned or local image, no
+container, stale hash, override file, another operation, Compose older than
+v2.8.0) and 503 (Docker unavailable).
+
+For each service the current image is tagged
+`stackstead-rollback/<project>/<service>:previous`, then `pull` and
+`up -d --no-deps --no-build --pull never` run for that service only, keeping the
+number of replicas. The pull happens whatever the service's `pull_policy` is.
+Running services that use its network, IPC or PID namespace
+(`network_mode: service:…`) are recreated with it, on the image they run. **Health gate:** with a healthcheck every replica must
+report `healthy`; `unhealthy`, exit, restart or `healthTimeoutSeconds` fail it.
+**Without a healthcheck there is no real gate:** containers that keep running
+for 10 seconds without a restart count as success, and a crash after
+that is not noticed. A service that had already ended with exit code 0 (a
+migration or setup job) may end with 0 again; one that was running may not.
+
+With `autoRollback` (default true) a failure recreates every service updated in
+that run from its previous image, newest first, without contacting a registry
+unless that image was deleted. A recreate and a rollback are not interrupted by
+Cancel. Results per service are `updated`, `unchanged`, `failed`, `rolled_back`
+and `rollback_failed`. One previous image is kept per service, and Storage
+cleanup does not delete it. Removing the stack drops its records and tags.
+
+`/api/events` sends `updates` `{checking, seq}` when a check starts or ends, an
+update or rollback finishes, or a policy or skip changes: refetch then.
+
 ## Storage
 
 The Storage screen (`/storage`) has Overview, Images, Volumes and Build cache
@@ -713,7 +785,9 @@ stack's declarations are unknown, otherwise unprotected volume plans fail closed
 with 503 naming the stacks; repair their compose configuration before retrying.
 Volumes without a creation timestamp cannot be identified safely and are refused.
 Images used by any container, including stopped containers, and volumes in use
-cannot be deleted. These checks run again for each item; changed identities,
+cannot be deleted. Images an [update rollback](#image-updates) needs carry
+`protection:{reason:"rollback",stack}`, appear under a plan's `protected`, and are
+never deleted; image plans answer 503 when those records cannot be read. These checks run again for each item; changed identities,
 new declarations or unknown declarations cause skips. Docker removals never
 force deletion. Items created after an exact preview are outside that plan.
 
@@ -739,6 +813,84 @@ literal lowercase prefix, `scope` an exact match, and `limit` is 1–500 (defaul
 `host`; results are `deleted`, `untagged`, `skipped` or `failed`. Image/volume
 bytes are plan estimates. Rows persist for 365 days and are pruned hourly.
 A failed log write is reported in operation output but cannot undo a deletion.
+
+## Notifications
+
+Routes exist on every server and need a session; a connected server is refused
+all of them. Bodies are JSON. Durations are whole seconds, times are RFC 3339
+or `null`, and a validation error is `422 {error, fields: [{field, message}]}`.
+
+| Route | Body and answer |
+| --- | --- |
+| `GET /api/notifications/channels` | the channels: `id` (number), `name`, `type` (`telegram` or `webhook`), `enabled`, `minSeverity` (`danger`, `warning`, `info`), `config` (`{chatId}`, or `{headers: [name]}`), `secrets`, `createdAt`, `lastOkAt`, `lastErrorAt`, `lastError`, `failingSince` |
+| `POST /api/notifications/channels` | `{name, type, enabled, minSeverity, config, secrets}`, answers 201. At most 20 channels |
+| `PUT /api/notifications/channels/{id}` | the same body. An omitted or `null` secret keeps the stored one, `""` clears an optional one; a header left out of `config.headers` is dropped. The type cannot change. When the scheme, host or port of a webhook's `url` changes, each stored signing secret and header value must be sent again or removed (422 naming the field) |
+| `DELETE /api/notifications/channels/{id}` | 204 |
+| `POST /api/notifications/test` | `{channelId?, name?, type, config, secrets}`, omitted secrets coming from `channelId` under the same rule for a changed `url`; `{ok: true}`, or 502 with the channel's error |
+| `POST /api/notifications/telegram/chats` | `{botToken?, channelId?}`; `[{id, type, title}]` |
+| `GET`, `PUT /api/notifications/settings` | `{publicUrl}`: the address links in messages start with; `""` means no links |
+| `GET /api/notifications/rules` | `{defaults: {kind: effective}, global: {kind: fields}}`: the built-in values, and only what you set |
+| `PUT /api/notifications/rules/global/{kind}` | the rule's fields; replaces the whole row, so `{}` resets it |
+| `GET /api/stacks/{name}/notifications` | `{stack: {kind: {fields, effective}}, services: {name: {kind: {fields, effective, orphaned}}}}` |
+| `PUT`, `DELETE /api/stacks/{name}/notifications/{kind}` | set (replaces the row) or clear a stack override |
+| `PUT`, `DELETE /api/stacks/{name}/services/{service}/notifications/{kind}` | the same for one service |
+| `GET /api/notifications/status` | `{enabled, channels, incidents, recent}`; `recent` holds the last 50 deliveries since the server started |
+
+Secrets (`botToken`, `url`, `signingSecret`, `headers`) are write-only: reads
+return `{configured, hint}`, where the hint is the last four characters.
+Test sends and chat lookups share a limit of one per 5 seconds per session
+(429).
+
+Rule fields are `enabled`, `graceSeconds` (0 to 3600), `recoveryHoldSeconds`
+(0 to 3600), `flapCount` (2 to 50), `flapWindowSeconds` (300 to 21600),
+`restartThreshold` (1 to 100, `restart_loop`), `diskFreePercent` (1 to 50) and
+`diskFreeBytes` (at least 1 GiB, both `disk_low`). An absent field is
+inherited: service, then stack, then global, then the built-in value. An
+effective rule has every field, plus `source` naming where each came from.
+
+| Kind | Default | Levels | Grace |
+| --- | --- | --- | --- |
+| `unhealthy` | on | global, stack, service | 2 min |
+| `restart_loop` | on | global, stack, service | none |
+| `op_failed` (only `enabled`) | on | global, stack | none |
+| `disk_low`, `backup_failed`, `backup_partial` | on | global | none |
+| `docker_disconnected` | on | global | 1 min |
+| `metrics_degraded` | off | global | none |
+| `parse_error` | off | global, stack | none |
+
+Recovery hold is 2 minutes; more than 4 changes in 30 minutes send one
+"flapping" message and then nothing until the problem has been stable that
+long. Only `danger` problems and tests make a sound.
+
+Stopping a stack through Stackstead silences its container problems. After it
+is started again, restarts from before still count towards the 24 h total but
+stay quiet: `restart_loop` is sent again once `restartThreshold` more restarts
+were counted, starting about 3 minutes after the start.
+
+An open problem that no channel accepted is tried again every 15 minutes while
+it lasts. An `op_failed` or `recovered` message is not: when its 4 attempts
+(about 6 minutes) fail, or the server stops first, it is lost.
+
+### Webhook payload
+
+Each event is a `POST` with `User-Agent: stackstead/<version>`, your headers,
+and this body:
+
+```json
+{"version":1,"type":"open","kind":"unhealthy","severity":"danger","stack":"media","service":"jellyfin",
+ "container":"media-jellyfin-1","message":"jellyfin is unhealthy","since":"2026-10-18T14:02:00Z",
+ "at":"2026-10-18T14:04:00Z","silent":false,"url":null,"channel":null}
+```
+
+`type` is `open`, `recovered`, `flapping`, `channel_failing`,
+`channel_recovered` or `test`. Any 2xx means delivered. 408, 429 (with
+`Retry-After`) and 5xx are retried, up to 4 attempts; other statuses are not,
+and redirects are not followed.
+
+With a signing secret the request also carries `X-Stackstead-Timestamp` (Unix
+seconds) and `X-Stackstead-Signature: sha256=<hex>`, the HMAC-SHA256 of
+`<timestamp>.<raw body>`. To verify: compute it over the bytes received,
+compare in constant time, and reject timestamps more than 5 minutes old.
 
 ## Observability
 
@@ -884,6 +1036,12 @@ holders of a clashing port) are separate alerts. The list is recomputed at
 most once every 5 seconds; a failure reading the registry is a `500`
 `{error}`. `port_clash` compares the host port and protocol, not the bind
 address.
+`disk_low` (danger) covers the filesystems of the stacks folder, the data
+folder and Docker's root directory, one alert per filesystem: it fires under
+10% or 5 GiB free and clears only from 15% and 7 GiB (the lines follow the
+`disk_low` [notification rule](#notifications)). `notify_failing` (warning)
+names a notification channel whose deliveries fail. The restart threshold of
+`restart_loop` follows its notification rule too.
 
 | `kind` | Severity | Message |
 | --- | --- | --- |

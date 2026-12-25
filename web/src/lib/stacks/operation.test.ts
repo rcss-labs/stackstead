@@ -164,6 +164,7 @@ describe('outputTone', () => {
     ['Error response from daemon', 'danger'],
     ['error: boom', 'danger'],
     ['pull failed', 'danger'],
+    ['[web] gate failed, rolled back to sha256:77aa', 'warning'],
     ['plain output', undefined],
     ['', undefined],
   ])('%s -> %s', (text, tone) => {

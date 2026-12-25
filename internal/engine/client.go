@@ -44,10 +44,10 @@ func (e *ActionError) Error() string {
 
 // The client negotiates an API version in [minAPIVersion, maxAPIVersion]: at
 // least v1.41 (Docker 20.10+) so field shapes are stable, capped at what we
-// have verified. Engines that raised their minimum (Docker 29+: 1.44) still work.
+// have verified (v1.57, Docker 29.10). Engines that raised their minimum (Docker 29+: 1.44) still work.
 const (
 	minAPIVersion  = "1.41"
-	maxAPIVersion  = "1.47"
+	maxAPIVersion  = "1.57"
 	defaultTimeout = 5 * time.Second
 	maxBodyBytes   = 32 << 20
 )
@@ -63,6 +63,9 @@ type Client struct {
 	mu      sync.Mutex
 	version string  // negotiated; empty until the first success
 	flight  *flight // in-progress negotiation, if any
+
+	registry   *RegistryConfig // cached /info answer, see RegistryConfig
+	registryAt time.Time
 }
 
 // New returns a client for the Docker socket at socketPath.
@@ -108,10 +111,11 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 	return v.Version, nil
 }
 
-// Info is the part of /info the host collector reads.
+// Info is the part of /info Stackstead reads.
 type Info struct {
-	NCPU     int
-	MemTotal uint64
+	NCPU          int
+	MemTotal      uint64
+	DockerRootDir string
 }
 
 // Info returns the engine's CPU count and total memory.
@@ -763,6 +767,12 @@ func storageResult(err error, notFound error) error {
 // Build-cache ID filtering remains disabled until a separate verified change.
 const buildPruneByIDMinAPIVersion = "1.48"
 
+// buildPruneByIDVerified stays false until the id filter has been checked against a real engine.
+const buildPruneByIDVerified = false
+
+// dfUsageAPIVersion introduced the per-kind usage objects; 1.53 dropped the legacy fields.
+const dfUsageAPIVersion = "1.52"
+
 // DiskUsage reads one category, falling back to all categories on older engines.
 // Slow reads honor the caller's deadline rather than the short client timeout.
 func (c *Client) DiskUsage(ctx context.Context, kind DFKind) (DFSnapshot, error) {
@@ -775,50 +785,41 @@ func (c *Client) DiskUsage(ctx context.Context, kind DFKind) (DFSnapshot, error)
 	if err != nil {
 		return DFSnapshot{}, err
 	}
-	kinds := []DFKind{DFImages, DFContainers, DFVolumes, DFBuildCache}
+	usageDF, _ := parseVersion(dfUsageAPIVersion)
+	verbose := !v.less(usageDF)
 	var body []byte
+	typed := false
 	typedDF, _ := parseVersion("1.45")
 	if !v.less(typedDF) {
-		body, err = c.getWithin(ctx, "/system/df?type="+url.QueryEscape(string(kind)), c.callerBound(ctx))
+		query := "?type=" + url.QueryEscape(string(kind))
+		if verbose {
+			query += "&verbose=1"
+		}
+		body, err = c.getWithin(ctx, "/system/df"+query, c.callerBound(ctx))
 		var action *ActionError
 		if err != nil && (!errors.As(err, &action) || action.Status != http.StatusBadRequest) {
 			return DFSnapshot{}, err
 		}
-		if err == nil {
-			kinds = []DFKind{kind}
-		}
+		typed = err == nil
 	}
-	if len(kinds) == 4 {
-		body, err = c.getWithin(ctx, "/system/df", c.callerBound(ctx))
+	if !typed {
+		path := "/system/df"
+		if verbose {
+			path += "?verbose=1"
+		}
+		body, err = c.getWithin(ctx, path, c.callerBound(ctx))
 		if err != nil {
 			return DFSnapshot{}, err
 		}
 	}
-	var snapshot DFSnapshot
-	if err := json.Unmarshal(body, &snapshot); err != nil {
-		return DFSnapshot{}, fmt.Errorf("decode system df: %w", err)
-	}
-	snapshot.Kinds = kinds
-	if len(kinds) == 1 {
-		if kind != DFImages {
-			snapshot.Images = nil
-		}
-		if kind != DFContainers {
-			snapshot.Containers = nil
-		}
-		if kind != DFVolumes {
-			snapshot.Volumes = nil
-		}
-		if kind != DFBuildCache {
-			snapshot.BuildCache = nil
-		}
-	}
-	return snapshot, nil
+	return decodeDF(body, kind, typed, verbose)
 }
 
 // BuildPruneByID compares API versions only; it never probes a prune endpoint.
+// It answers false while the id filter is unverified, whatever the version.
 func (c *Client) BuildPruneByID(ctx context.Context) (bool, error) {
-	return c.buildPruneByID(ctx, buildPruneByIDMinAPIVersion)
+	supported, err := c.buildPruneByID(ctx, buildPruneByIDMinAPIVersion)
+	return supported && buildPruneByIDVerified, err
 }
 func (c *Client) buildPruneByID(ctx context.Context, minimum string) (bool, error) {
 	v, err := c.negotiatedVersion(ctx)

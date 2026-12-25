@@ -13,6 +13,8 @@ export interface ServiceRailProps {
   services: ServiceDetail[];
   selected: DetailItem;
   operationsCount: number;
+  /** Absent on a connected server, which has no Notifications tab. `overrides` is unknown until loaded. */
+  notifications?: { overrides: number | undefined };
   latest: Map<string, SeriesPoint>;
   onSelect: (item: DetailItem) => void;
   /** The add-service control: beside the Services label on the rail and as a trailing chip on narrow screens. */
@@ -33,6 +35,7 @@ function StackItemIcon({ d }: { d: string }) {
 
 const FILE_ICON = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6';
 const OPS_ICON = 'M4 6h16M4 12h16M4 18h10';
+const BELL_ICON = 'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8zM10 20a2 2 0 0 0 4 0';
 
 function netText(totals: ReturnType<typeof totalsNow>): string | undefined {
   if (totals.netRx === undefined && totals.netTx === undefined) return undefined;
@@ -40,7 +43,7 @@ function netText(totals: ReturnType<typeof totalsNow>): string | undefined {
   return `${part(totals.netRx)} · ${part(totals.netTx)}`;
 }
 
-export function ServiceRail({ services, selected: openItem, operationsCount, latest, onSelect, addSlot, adding }: ServiceRailProps) {
+export function ServiceRail({ services, selected: openItem, operationsCount, notifications, latest, onSelect, addSlot, adding }: ServiceRailProps) {
   // With the add panel open no rail item is current; the add entry carries that state.
   const selected = adding ? undefined : openItem;
   const totals = totalsNow(latest);
@@ -115,6 +118,20 @@ export function ServiceRail({ services, selected: openItem, operationsCount, lat
           <span className={styles.itemLabel}>Operations</span>{' '}
           <span className={styles.aux}>{operationsCount}</span>
         </button>
+        {notifications && (
+          <button
+            type="button"
+            className={styles.item}
+            data-selected={selected?.kind === 'notifications'}
+            data-item="notifications"
+            aria-current={selected?.kind === 'notifications' ? 'true' : undefined}
+            onClick={() => onSelect({ kind: 'notifications' })}
+          >
+            <StackItemIcon d={BELL_ICON} />
+            <span className={styles.itemLabel}>Notifications</span>{' '}
+            <span className={styles.aux}>{notifications.overrides}</span>
+          </button>
+        )}
       </div>
       <dl className={styles.totals}>
         <dt>CPU</dt>
@@ -129,7 +146,7 @@ export function ServiceRail({ services, selected: openItem, operationsCount, lat
 }
 
 /** The rail as a horizontal chip scroller for narrow screens; the same selection, shown under 760px only. */
-export function ServiceChips({ services, selected: openItem, onSelect, addSlot, adding }: ServiceRailProps) {
+export function ServiceChips({ services, selected: openItem, notifications, onSelect, addSlot, adding }: ServiceRailProps) {
   // With the add panel open no rail item is current; the add entry carries that state.
   const selected = adding ? undefined : openItem;
   return (
@@ -157,6 +174,11 @@ export function ServiceChips({ services, selected: openItem, onSelect, addSlot, 
       <button type="button" className={styles.chip} data-plain data-selected={selected?.kind === 'operations'} aria-pressed={selected?.kind === 'operations'} onClick={() => onSelect({ kind: 'operations' })}>
         Operations
       </button>
+      {notifications && (
+        <button type="button" className={styles.chip} data-plain data-selected={selected?.kind === 'notifications'} aria-pressed={selected?.kind === 'notifications'} onClick={() => onSelect({ kind: 'notifications' })}>
+          Notifications
+        </button>
+      )}
       {addSlot && <span className={styles.addChip}>{addSlot}</span>}
     </nav>
   );

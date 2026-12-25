@@ -435,7 +435,7 @@ func TestScriptsArePosix(t *testing.T) {
 // systemd 245 (Ubuntu 20.04). A typo fails here without needing systemd.
 var knownUnitKeys = map[string]map[string]bool{
 	"Unit": set("Description", "Documentation", "After", "Wants"),
-	"Service": set("Type", "User", "Group", "SupplementaryGroups", "Environment", "ExecStartPre", "ExecStart", "Restart", "RestartSec",
+	"Service": set("Type", "User", "Group", "SupplementaryGroups", "Environment", "ExecStartPre", "ExecStart", "Restart", "RestartSec", "KillMode",
 		"StateDirectory", "StateDirectoryMode", "UMask", "NoNewPrivileges", "PrivateTmp", "ProtectSystem",
 		"ProtectKernelTunables", "ProtectKernelModules", "ProtectKernelLogs", "ProtectControlGroups", "ProtectClock",
 		"ProtectHostname", "RestrictSUIDSGID", "RestrictRealtime", "RestrictNamespaces", "LockPersonality",

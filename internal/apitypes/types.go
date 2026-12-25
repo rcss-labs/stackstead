@@ -864,6 +864,7 @@ type StorageImage struct {
 	DeclaredBy []StorageDeclaration `json:"declaredBy"`
 	Dangling   bool                 `json:"dangling"`
 	Status     string               `json:"status"`
+	Protection *StorageProtection   `json:"protection"`
 }
 
 type StorageVolume struct {

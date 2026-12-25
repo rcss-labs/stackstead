@@ -43,6 +43,13 @@ describe('OperationsList', () => {
     expect(screen.getByRole('link').getAttribute('href')).toBe(href('a'));
   });
 
+  it('does not present an image update or rollback as a compose command', () => {
+    renderList([{ ...finished, action: 'update' }, { ...finished, id: 'z', action: 'rollback' }]);
+    expect(screen.getByText('image update')).toBeTruthy();
+    expect(screen.getByText('image rollback')).toBeTruthy();
+    expect(screen.queryByText(/docker compose/)).toBeNull();
+  });
+
   it('selected row has aria-current', () => {
     renderList([finished, running], 'b');
     const links = screen.getAllByRole('link');

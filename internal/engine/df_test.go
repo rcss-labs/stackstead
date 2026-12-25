@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -168,5 +169,159 @@ func TestPruneBuildCache(t *testing.T) {
 	c := New("", time.Second)
 	if got, err := c.PruneBuildCache(context.Background(), []string{}); got != 0 || err != nil {
 		t.Fatalf("empty ids negotiated: %d %v", got, err)
+	}
+}
+
+var dfKindFields = map[DFKind]struct{ legacy, usage string }{
+	DFImages:     {"Images", "ImageUsage"},
+	DFContainers: {"Containers", "ContainerUsage"},
+	DFVolumes:    {"Volumes", "VolumeUsage"},
+	DFBuildCache: {"BuildCache", "BuildCacheUsage"},
+}
+
+func dfFixture(t *testing.T, name string) map[string]json.RawMessage {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Engines answer in three shapes: legacy fields only (below 1.52), both
+// (1.52), and the per-kind usage objects only (1.53 and later).
+func TestDiskUsageResponseShapes(t *testing.T) {
+	for _, tc := range []struct {
+		version, query string
+		legacy, usage  bool
+	}{
+		{"1.47", "type=%s", true, false},
+		{"1.52", "type=%s&verbose=1", true, true},
+		{"1.53", "type=%s&verbose=1", false, true},
+		{"1.57", "type=%s&verbose=1", false, true},
+	} {
+		for kind, field := range dfKindFields {
+			t.Run(tc.version+"/"+string(kind), func(t *testing.T) {
+				body := map[string]json.RawMessage{}
+				if tc.legacy {
+					body = dfFixture(t, "system_df_"+string(kind)+".json")
+				}
+				if tc.usage {
+					if tc.legacy { // the usage object must win over the legacy field
+						body[field.legacy] = json.RawMessage(`[]`)
+					}
+					body[field.usage] = dfFixture(t, "system_df_usage_"+string(kind)+".json")[field.usage]
+				}
+				var queries []string
+				f := serveVer(t, tc.version, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					queries = append(queries, r.URL.RawQuery)
+					_ = json.NewEncoder(w).Encode(body)
+				}))
+				got, err := New(f.sock, time.Second).DiskUsage(ctx(t), kind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantQuery := fmt.Sprintf(tc.query, kind)
+				if !reflect.DeepEqual(got.Kinds, []DFKind{kind}) || !reflect.DeepEqual(queries, []string{wantQuery}) {
+					t.Fatalf("snapshot %+v queries %v", got, queries)
+				}
+				assertDFFixture(t, kind, got)
+			})
+		}
+	}
+}
+
+func assertDFFixture(t *testing.T, kind DFKind, got DFSnapshot) {
+	t.Helper()
+	switch kind {
+	case DFImages:
+		if len(got.Images) != 2 || got.Images[0].ID != "img" || *got.Images[0].Size != 100 || *got.Images[0].SharedSize != 40 || got.Images[1].Size != nil {
+			t.Fatalf("images %+v", got.Images)
+		}
+	case DFContainers:
+		if len(got.Containers) != 1 || got.Containers[0].ID != "container" || *got.Containers[0].SizeRw != 20 {
+			t.Fatalf("containers %+v", got.Containers)
+		}
+	case DFVolumes:
+		if len(got.Volumes) != 2 || got.Volumes[0].UsageData.Size != 30 || got.Volumes[0].UsageData.RefCount != 0 || got.Volumes[1].UsageData != nil {
+			t.Fatalf("volumes %+v", got.Volumes)
+		}
+	case DFBuildCache:
+		if len(got.BuildCache) != 1 || got.BuildCache[0].ID != "cache" || *got.BuildCache[0].Size != 50 || !got.BuildCache[0].InUse || got.BuildCache[0].LastUsedAt == nil {
+			t.Fatalf("cache %+v", got.BuildCache)
+		}
+	}
+}
+
+// Missing data must never read as "nothing uses disk".
+func TestDiskUsageUnrecognisedResponse(t *testing.T) {
+	for _, tc := range []struct{ name, version, body string }{
+		{"empty object", "1.57", `{}`},
+		{"legacy fields only", "1.57", `{"Volumes":[{"Name":"vol"}]}`},
+		{"null usage", "1.57", `{"VolumeUsage":null}`},
+		{"other kind only", "1.57", `{"ImageUsage":{}}`},
+		{"items omitted", "1.57", `{"VolumeUsage":{"TotalCount":2,"TotalSize":30}}`},
+		{"items truncated", "1.57", `{"VolumeUsage":{"TotalCount":2,"Items":[{"Name":"vol"}]}}`},
+		{"empty object", "1.47", `{}`},
+		{"usage shape below 1.52", "1.47", `{"VolumeUsage":{}}`},
+		{"null document", "1.47", `null`},
+	} {
+		t.Run(tc.version+"/"+tc.name, func(t *testing.T) {
+			f := serveVer(t, tc.version, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			got, err := New(f.sock, time.Second).DiskUsage(ctx(t), DFVolumes)
+			if err == nil || !strings.Contains(err.Error(), "system df") {
+				t.Fatalf("snapshot %+v error %v", got, err)
+			}
+		})
+	}
+}
+
+// The daemon omits zero counts and empty lists, so an empty object is a real "none".
+func TestDiskUsageEmptyCategory(t *testing.T) {
+	for _, tc := range []struct{ version, body string }{
+		{"1.57", `{"VolumeUsage":{}}`},
+		{"1.47", `{"Volumes":[]}`},
+		{"1.47", `{"Volumes":null}`},
+	} {
+		f := serveVer(t, tc.version, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		got, err := New(f.sock, time.Second).DiskUsage(ctx(t), DFVolumes)
+		if err != nil || !reflect.DeepEqual(got.Kinds, []DFKind{DFVolumes}) || len(got.Volumes) != 0 {
+			t.Fatalf("%s %s: %+v %v", tc.version, tc.body, got, err)
+		}
+	}
+}
+
+// A rejected type filter falls back to the full report, still verbose.
+func TestDiskUsageVerboseFallback(t *testing.T) {
+	var queries []string
+	f := serveVer(t, "1.57", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		if r.URL.Query().Has("type") {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		body := map[string]json.RawMessage{}
+		for kind, field := range dfKindFields {
+			body[field.usage] = dfFixture(t, "system_df_usage_"+string(kind)+".json")[field.usage]
+		}
+		_ = json.NewEncoder(w).Encode(body)
+	}))
+	got, err := New(f.sock, time.Second).DiskUsage(ctx(t), DFVolumes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Kinds) != 4 || !reflect.DeepEqual(queries, []string{"type=volume&verbose=1", "verbose=1"}) {
+		t.Fatalf("snapshot %+v queries %v", got, queries)
+	}
+	for kind := range dfKindFields {
+		assertDFFixture(t, kind, got)
 	}
 }

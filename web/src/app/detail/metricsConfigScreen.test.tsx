@@ -1,7 +1,16 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installHarness, mountDetail, removeHarness, type Harness } from './detailTestKit';
+
+// jsdom has no 2D canvas context, so the real uPlot throws from its own microtask when it draws.
+vi.mock('uplot', () => ({
+  default: class {
+    setData() {}
+    setSize() {}
+    destroy() {}
+  },
+}));
 
 describe('stack detail Metrics and Config tabs', () => {
   let h: Harness;

@@ -210,6 +210,56 @@ var migrations = []string{
 		used  INTEGER NOT NULL,
 		total INTEGER NOT NULL
 	);`,
+	// Notification channels, rules (NULL-free JSON of the fields that are
+	// set) and the incidents that keep a restart from sending anything twice.
+	`CREATE TABLE notify_channels (
+		id            INTEGER PRIMARY KEY AUTOINCREMENT,
+		name          TEXT    NOT NULL UNIQUE,
+		type          TEXT    NOT NULL CHECK (type IN ('telegram','webhook')),
+		enabled       INTEGER NOT NULL,
+		min_severity  TEXT    NOT NULL,
+		config        TEXT    NOT NULL,
+		secrets       TEXT    NOT NULL,
+		created_at    INTEGER NOT NULL,
+		last_ok_at    INTEGER,
+		last_error_at INTEGER,
+		last_error    TEXT,
+		failing_since INTEGER,
+		relayed_at    INTEGER
+	);
+	CREATE TABLE notify_rules (
+		level   TEXT NOT NULL,
+		stack   TEXT NOT NULL DEFAULT '',
+		service TEXT NOT NULL DEFAULT '',
+		kind    TEXT NOT NULL,
+		fields  TEXT NOT NULL,
+		PRIMARY KEY (level, stack, service, kind)
+	);
+	CREATE TABLE notify_incidents (
+		key          TEXT    NOT NULL PRIMARY KEY,
+		kind         TEXT    NOT NULL,
+		severity     TEXT    NOT NULL,
+		stack        TEXT    NOT NULL DEFAULT '',
+		service      TEXT    NOT NULL DEFAULT '',
+		container    TEXT    NOT NULL DEFAULT '',
+		message      TEXT    NOT NULL,
+		state        TEXT    NOT NULL,
+		active       INTEGER NOT NULL,
+		first_seen   INTEGER NOT NULL,
+		opened_at    INTEGER,
+		changed_at   INTEGER NOT NULL,
+		notified_at  INTEGER,
+		flap_changes TEXT    NOT NULL DEFAULT '[]',
+		muted_until  INTEGER,
+		resumed_at   INTEGER,
+		restart_base INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE notify_incident_channels (
+		incident_key TEXT    NOT NULL REFERENCES notify_incidents(key) ON DELETE CASCADE,
+		channel_id   INTEGER NOT NULL REFERENCES notify_channels(id) ON DELETE CASCADE,
+		PRIMARY KEY (incident_key, channel_id)
+	);`,
+	imageUpdatesSchema,
 }
 
 // preMigration checks run inside the migration's transaction, before its SQL.

@@ -186,6 +186,9 @@ func (s *Service) CreatePlan(ctx context.Context, r PlanRequest) (Plan, error) {
 	low, high := sizeSum{}, sizeSum{}
 	switch kind {
 	case engine.DFImages:
+		if in.RollbacksUnknown {
+			return Plan{}, fmt.Errorf("%w: rollback records cannot be read, try again", ErrUnavailable)
+		}
 		if r.Kind == "image" {
 			matches := 0
 			for _, i := range inv.Images {
@@ -202,12 +205,26 @@ func (s *Service) CreatePlan(ctx context.Context, r PlanRequest) (Plan, error) {
 			if r.Kind == "image" && !imageMatches(i, r.Ref) {
 				continue
 			}
+			// Every rollback image nothing runs is listed as kept, dangling or not.
+			if r.Kind == "images" && i.Protection != nil && len(i.Containers) == 0 {
+				state := ""
+				for _, d := range in.Stacks {
+					if d.Name == i.Protection.Stack {
+						state = d.State
+					}
+				}
+				p.Protected = append(p.Protected, ProtectedItem{Kind: "image", ID: i.ID, Ref: shortImageID(i.ID), Reason: i.Protection.Reason, Stack: i.Protection.Stack, StackState: state})
+				continue
+			}
 			if r.Kind == "images" && (!i.Dangling || len(i.Containers) > 0) {
 				continue
 			}
 			found = true
 			if len(i.Containers) > 0 {
 				return Plan{}, fmt.Errorf("%w: image %s is %s", ErrConflict, r.Ref, consumerReason(i.Containers))
+			}
+			if kept, ok := rollbackOf(in.Rollbacks, i.ID); ok {
+				return Plan{}, fmt.Errorf("%w: image %s is kept to roll back %s of stack %s", ErrConflict, r.Ref, kept.Service, kept.Stack)
 			}
 			ref := i.ID
 			display := shortImageID(i.ID)

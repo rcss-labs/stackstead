@@ -49,3 +49,4 @@
   font-size: 11px;
   color: var(--faint);
 }
+.count[data-available] { color: var(--info); }

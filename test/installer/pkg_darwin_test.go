@@ -245,8 +245,8 @@ func TestPkgPayloadAndScripts(t *testing.T) {
 	if strings.Join(hosts, ",") != "arm64,x86_64" {
 		t.Errorf("hostArchitectures = %q", doc.Options.Hosts)
 	}
-	if len(doc.MinOS) != 1 || doc.MinOS[0].Min != "12.0" {
-		t.Errorf("allowed-os-versions = %+v, want min 12.0", doc.MinOS)
+	if len(doc.MinOS) != 1 || doc.MinOS[0].Min != "13.0" {
+		t.Errorf("allowed-os-versions = %+v, want min 13.0", doc.MinOS)
 	}
 	found := false
 	for _, r := range doc.Refs {

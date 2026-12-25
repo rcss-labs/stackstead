@@ -4,6 +4,7 @@ package alerts
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/rcss-labs/stackstead/internal/backup"
@@ -23,6 +24,9 @@ const (
 	KindMetricsDegraded    = "metrics_degraded"
 	KindBackupFailed       = "backup_failed"
 	KindBackupPartial      = "backup_partial"
+	KindDiskLow            = "disk_low"
+	// KindNotifyFailing is shown on the dashboard and never sent.
+	KindNotifyFailing = "notify_failing"
 )
 
 // Severities, most urgent first.
@@ -41,6 +45,16 @@ type Alert struct {
 	// MemLimit is 0 when the container has no memory limit.
 	ExitCode *int
 	MemLimit int64
+	// Restarts in the last 24 h, set only on restart_loop alerts.
+	Restarts int
+
+	subject string // set by Engine; distinguishes alerts that share the other names
+}
+
+// Key identifies an alert returned by Engine by names, not ids, so a recreated
+// container or a restarted server keeps it.
+func (a Alert) Key() string {
+	return strings.Join([]string{a.Kind, a.Stack, a.Service, a.Container, a.subject}, "|")
 }
 
 // ContainerInspector reads one container's inspect data; satisfied by *engine.Client.
@@ -71,4 +85,16 @@ type MetricsHealth interface{ Degraded() bool }
 // BackupHealth reports the most recent finished backup run; satisfied by *backup.Runner.
 type BackupHealth interface {
 	LastRun(ctx context.Context) (backup.Run, bool, error)
+}
+
+// FailingChannel is a notification channel whose deliveries fail.
+type FailingChannel struct {
+	ID                int64
+	Type, Name, Error string
+	Since             time.Time
+}
+
+// NotifyHealth lists failing channels; satisfied by *notify.Service.
+type NotifyHealth interface {
+	Failing(ctx context.Context) []FailingChannel
 }

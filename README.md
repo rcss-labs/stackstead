@@ -66,6 +66,7 @@ without a platform to maintain.
 ## What you get
 
 - **Update notice.** Settings shows when a newer release exists and the terminal command to install it; `stackstead upgrade` verifies and installs it. Turn the daily check off with `update_check: false`.
+- **Image updates.** Detects new builds and versions, and updates with health checks and automatic rollback.
 - **Backups and restore.** Scheduled or on-demand backups of the database, stack files, volumes and images to a local folder or S3, and restore of one stack from the UI or a whole host from the command line.
 - **Networks.** Create LAN (macvlan/ipvlan) and bridge networks from the UI, give services static IPs on them, and see which containers use each network.
 - **A live overview.** Every stack and service on the machine, its status,
@@ -75,6 +76,7 @@ without a platform to maintain.
   Docker events.
 - **What needs you, first.** Each screen opens with a plain answer and a ranked
   list of problems with the likely fix, and says so when it cannot confirm health.
+- **Notifications.** Telegram or webhook messages when a service turns unhealthy or crash-loops, an operation fails or the disk runs low, and again once a service or the disk has recovered.
 - **Activity.** Docker events, operations, actions and backup runs in one timeline,
   stating how far back each source reaches.
 - **Ports directory.** Every published port on the host, and the next free one.
@@ -143,7 +145,7 @@ database of its own.
 
 ## Install
 
-Latest release: **[0.3.0](https://github.com/rcss-labs/stackstead/releases/tag/v0.3.0)**.
+See the **[latest release](https://github.com/rcss-labs/stackstead/releases/latest)**.
 
 One command on a Linux server (systemd) or a Mac:
 
@@ -169,7 +171,7 @@ command: install 0.3.0 once the old way (run the script again, or install the ne
   `sudo apt install ./stackstead_<version>_amd64.deb` or
   `sudo dnf install ./stackstead-<version>-1.x86_64.rpm`. The binary lands in
   `/usr/bin/stackstead` and the service starts right away.
-- **macOS (Intel and Apple silicon):** the script above, or the universal `.pkg`. The
+- **macOS 13 or later (Intel and Apple silicon):** the script above, or the universal `.pkg`. The
   package is not signed with an Apple Developer ID yet, so Gatekeeper blocks a
   double-click: right-click it and choose **Open**, or run
   `sudo installer -pkg stackstead_<version>_darwin.pkg -target /`. Stackstead runs as a
@@ -185,14 +187,15 @@ is root-equivalent on the host, so keep it on localhost or behind a TLS proxy.
 Paths, private registries, unit drop-ins, uninstall and purge are in
 [docs/install.md](docs/install.md).
 
-### What's new in 0.3.0
+### What's new in 0.8.0
 
-- **Update notice.** Settings shows when a newer release exists, with the command to install it.
-  The daily check can be turned off (`update_check: false`).
-- **`stackstead upgrade`.** Downloads the release, verifies it against `SHA256SUMS` and runs the
-  installer that matches how this host was installed.
+- **Image updates.** Finds newer images for your stacks, updates on request behind a health check
+  and rolls back when the new version does not come up.
+- **Notifications.** Alerts and failed operations in Telegram or any webhook, with rules for each
+  stack and service.
+- **Docker Engine 29.x** support (API up to 1.57). macOS 13 or later is now required.
 
-Full notes: [v0.3.0 release](https://github.com/rcss-labs/stackstead/releases/tag/v0.3.0).
+Notes for every version are on the [releases page](https://github.com/rcss-labs/stackstead/releases).
 
 ## Build from source
 
@@ -200,7 +203,7 @@ Prefer to hack on it, or try it without installing a service? You need Docker En
 and the Docker Compose v2 plugin (`docker compose`).
 
 ```bash
-make build                 # needs Go and Node >= 22; produces bin/stackstead (the UI build enforces the bundle and font budgets)
+make build                 # needs Go and Node >= 26; produces bin/stackstead (the UI build enforces the bundle and font budgets)
 ./bin/stackstead serve     # listens on http://127.0.0.1:8420
 ```
 
@@ -273,13 +276,12 @@ progress. Full reference: [docs/cli.md](docs/cli.md).
 
 ## Status
 
-Stackstead is young and under active development; the current release is
-[0.5.0](https://github.com/rcss-labs/stackstead/releases/tag/v0.5.0). The web UI, stack management, logs, metrics,
+Stackstead is young and under active development; the current version is on the
+[releases page](https://github.com/rcss-labs/stackstead/releases/latest). The web UI, stack management, logs, metrics,
 a command-line client, installers for Linux (amd64, arm64) and macOS (universal),
 and in-place upgrades with `stackstead upgrade` are in place. Every pull request
 runs the full test suite in GitHub Actions, and releases are built there by a
-manual workflow: they are unsigned and verified with `SHA256SUMS`. Designs for the next features are in
-[`docs/superpowers/specs/`](docs/superpowers/specs/).
+manual workflow: they are unsigned and verified with `SHA256SUMS`.
 
 ## Licence
 

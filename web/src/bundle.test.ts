@@ -99,7 +99,7 @@ describe('build shape', () => {
   const lazyNames = [
     'StackDetail', 'StackCreate', 'StackImport', 'ContainerList', 'ContainerDetail', 'NetworkList',
     'Storage', 'StorageImage', 'StorageVolume', 'Settings', 'Login', 'Setup', 'NotFound',
-    'CommandPalette', 'cm', 'uPlot.esm',
+    'Updates', 'CommandPalette', 'cm', 'uPlot.esm',
   ];
   // Chunk files are named assets/<Name>-<hash>.js (see chunkFileNames in vite.config.ts).
   const chunkName = (file: string) => file.replace(/^assets\//, '').replace(/-[\w-]{8}\.js$/, '');
@@ -220,6 +220,29 @@ describe('build shape', () => {
     }
   });
 
+  it.skipIf(!existsSync(manifestPath))('keeps the image update screen, dialogs and store out of the eager entry', () => {
+    const sizes = measure(dist);
+    const lazyFiles = sizes.lazy.map((l: { file: string }) => l.file);
+    const eagerFiles = readdirSync(join(dist, 'assets'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => `assets/${f}`)
+      .filter((f) => !lazyFiles.includes(f));
+    const read = (file: string) => readFileSync(join(dist, file), 'utf8');
+    const screenChunk = lazyFiles.find((f: string) => chunkName(f) === 'Updates');
+    expect(screenChunk, 'Updates is a lazy chunk').toBeDefined();
+    expect(read(screenChunk as string), 'Updates carries its screen').toContain('Could not load updates');
+    // The badges need the list in the shell, so the store and its client are imported on demand instead.
+    const shared = [
+      { name: 'updates screen', marker: 'Could not load updates' },
+      { name: 'UpdateDialog', marker: 'Services in update order' },
+      { name: 'updates api', marker: '/api/updates' },
+    ];
+    for (const { name, marker } of shared) {
+      expect(lazyFiles.some((f: string) => read(f).includes(marker)), `${name} ships in a lazy chunk`).toBe(true);
+      for (const file of eagerFiles) expect(read(file), `${file} must not contain ${name} code`).not.toContain(marker);
+    }
+  });
+
   it.skipIf(!existsSync(manifestPath))('keeps the Dockerfile mode in the lazy cm chunk', () => {
     const sizes = measure(dist);
     const lazyFiles = sizes.lazy.map((l: { file: string }) => l.file);
@@ -289,5 +312,27 @@ describe('build shape', () => {
       expect(lazyFiles.some((f: string) => read(f).includes(marker)), `${name} ships in a lazy chunk`).toBe(true);
       for (const file of eagerFiles) expect(read(file), `${file} must not contain ${name} code`).not.toContain(marker);
     }
+  });
+
+  it.skipIf(!existsSync(manifestPath))('keeps the notification screens out of the eager entry', () => {
+    const sizes = measure(dist);
+    const lazyFiles = sizes.lazy.map((l: { file: string }) => l.file);
+    const eagerFiles = readdirSync(join(dist, 'assets'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => `assets/${f}`)
+      .filter((f) => !lazyFiles.includes(f));
+    const read = (file: string) => readFileSync(join(dist, file), 'utf8');
+    const tab = lazyFiles.find((f: string) => chunkName(f) === 'NotificationsTab');
+    expect(tab, 'NotificationsTab is a lazy chunk').toBeDefined();
+    const markers = [
+      'Notifications are off. Add a channel in Settings.',
+      'Create a bot with @BotFather',
+      'Could not load the alert rules',
+    ];
+    for (const marker of markers) {
+      expect(lazyFiles.some((f: string) => read(f).includes(marker)), `a lazy chunk carries ${marker}`).toBe(true);
+      for (const file of eagerFiles) expect(read(file), `${file} must not contain ${marker}`).not.toContain(marker);
+    }
+    expect(read(tab as string)).toContain(markers[0]);
   });
 });

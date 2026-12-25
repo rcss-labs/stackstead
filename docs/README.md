@@ -110,8 +110,6 @@ For contributors.
 | --- | --- |
 | [Richer compose forms](superpowers/specs/2026-10-18-stackstead-compose-forms-design.md) | `depends_on` with conditions, `env_file`, `secrets` and `profiles` in the form editor; support for compose override files. |
 | [Configuration history](superpowers/specs/2026-10-18-stackstead-config-history-design.md) | Timestamped revisions of a stack's compose files and `.env`, diffs between them, and restore after a preview (replaces the single `.bak`). |
-| [Image updates](superpowers/specs/2026-10-18-stackstead-image-updates-design.md) | Detect newer digests or tags, show what changed, and update one service or a stack, with a way back. |
-| [Notifications](superpowers/specs/2026-10-18-stackstead-notifications-design.md) | Telegram or webhook notifications for unhealthy services, restart loops, failed operations and low disk. |
 | [Reachability checks](superpowers/specs/2026-10-18-stackstead-reachability-checks-design.md) | Scheduled HTTP, TCP and DNS checks beyond Docker healthchecks, with history and alerts. |
 | [Volume and mount diagnostics](superpowers/specs/2026-10-18-stackstead-volume-diagnostics-design.md) | Per-mount diagnostics that flag the mistakes behind "permission denied" and silently empty data. |
 
@@ -127,7 +125,7 @@ Authoritative sources, not copies:
 ## Versioning and releases
 
 - Releases use semantic-version git tags `vX.Y.Z` (release candidates `vX.Y.Z-rc.N`); the artifact version drops the `v`. See "Version strings" in [`RELEASING.md`](../deploy/release/RELEASING.md).
-- Each release page carries the binaries, the `.deb`, `.rpm` and macOS `.pkg`, `install.sh` and `SHA256SUMS`. Release notes live on the [GitHub releases page](https://github.com/rcss-labs/stackstead/releases); the latest is [v0.5.0](https://github.com/rcss-labs/stackstead/releases/tag/v0.5.0).
+- Each release page carries the binaries, the `.deb`, `.rpm` and macOS `.pkg`, `install.sh` and `SHA256SUMS`. Release notes live on the [GitHub releases page](https://github.com/rcss-labs/stackstead/releases).
 - Releases are **unsigned**. `SHA256SUMS` guards against corrupt or wrong downloads, not a compromised publisher ([details](install.md#verifying-a-download-by-hand)).
 - Releases are built and published by the manual `release` workflow in GitHub Actions. The runbook is [`deploy/release/RELEASING.md`](../deploy/release/RELEASING.md).
 - `stackstead version` and `/api/status` show the running version and commit.

@@ -21,7 +21,7 @@ const KIND_TONE = { danger: 'danger', warning: 'warning', info: 'info' } as cons
 
 export function IssueCard({ card, disabledReason, acting, onAct }: IssueCardProps) {
   const titleId = useId();
-  const { href } = useServer();
+  const { href, local } = useServer();
 
   function renderAction(action: IssueAction, variant: 'primary' | 'secondary') {
     if (action.kind === 'act') {
@@ -31,6 +31,8 @@ export function IssueCard({ card, disabledReason, acting, onAct }: IssueCardProp
         </Button>
       );
     }
+    // Settings belong to this server; a connected one has no such page.
+    if (!local && action.href.startsWith('/settings')) return null;
     return (
       <Link to={href(action.href)} className={styles.action} data-variant={variant}>
         {action.label}

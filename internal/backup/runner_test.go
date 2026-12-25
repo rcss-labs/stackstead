@@ -49,17 +49,25 @@ func (l *callLog) list() []string {
 
 type fakeStackControl struct {
 	log       *callLog
-	summaries []stacks.Summary
+	summaries []stacks.Summary // what ListFresh answers
+	snapshot  []stacks.Summary // when set, what List answers instead
 	mounts    map[string][]stacks.Mount
 	refs      map[string][]string
 	buildOnly map[string][]string
 	actErr    map[string]error // "<action> <stack>" -> error
-	listGate  chan struct{}    // when set, List blocks until it is closed
+	listGate  chan struct{}    // when set, ListFresh blocks until it is closed
 	ops       *stacks.Ops      // when set, ActWait goes through it like stacks.Service does
 	panicOn   string           // ImageRefs panics for this stack
 }
 
 func (f *fakeStackControl) List(ctx context.Context) ([]stacks.Summary, error) {
+	if f.snapshot != nil {
+		return f.snapshot, nil
+	}
+	return f.ListFresh(ctx)
+}
+
+func (f *fakeStackControl) ListFresh(ctx context.Context) ([]stacks.Summary, error) {
 	if f.listGate != nil {
 		<-f.listGate
 	}
@@ -108,6 +116,8 @@ type runnerEngine struct {
 	images     map[string][]byte           // ref -> docker save tar
 	networks   []engine.Network
 	containers []engine.Container
+	// containersErr is what listing the containers fails with.
+	containersErr error
 }
 
 func (e *runnerEngine) CreateContainer(_ context.Context, spec engine.HelperSpec) (string, error) {
@@ -162,7 +172,7 @@ func (e *runnerEngine) InspectContainer(context.Context, string) (engine.Contain
 	return engine.ContainerInspect{}, nil
 }
 func (e *runnerEngine) Containers(context.Context) ([]engine.Container, error) {
-	return e.containers, nil
+	return e.containers, e.containersErr
 }
 
 // memDest is an in-memory Destination. Archives appear only after Close.
@@ -1026,4 +1036,58 @@ func TestRunUploadsEncryptedBytesUnchanged(t *testing.T) {
 	if !bytes.Contains(sidecar, []byte("sidecarMac")) {
 		t.Errorf("S3 sidecar is not MACed: %s", sidecar)
 	}
+}
+
+// staleStatus is a status source whose snapshot predates the containers' start.
+type staleStatus struct{ containers []engine.Container }
+
+func (s staleStatus) Containers(context.Context) ([]engine.Container, error) {
+	return s.containers, nil
+}
+
+func TestBackupRecordsRunningFromTheEngineNotTheStatusSnapshot(t *testing.T) {
+	container := func(state string) []engine.Container {
+		return []engine.Container{{ID: "c1", Name: "web-app-1", State: state,
+			Labels: map[string]string{"com.docker.compose.project": "web", "com.docker.compose.service": "app"}}}
+	}
+	for _, tc := range []struct {
+		name             string
+		snapshot, engine string
+		engineErr        error
+		wantRunning      bool
+	}{
+		{name: "started since the snapshot", snapshot: "created", engine: "running", wantRunning: true},
+		{name: "stopped since the snapshot", snapshot: "running", engine: "exited"},
+		{name: "engine cannot list containers", snapshot: "running", engineErr: engine.ErrUnavailable, wantRunning: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newRunnerEnv(t, localOnly(t))
+			e := env.addStack(t, "web", "")
+			if err := os.WriteFile(e.ComposePath, []byte("services:\n  app:\n    image: nginx:1\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			env.eng.containers, env.eng.containersErr = container(tc.engine), tc.engineErr
+			env.deps.Stacks = stacks.NewService(stacks.Deps{
+				Registry: env.reg, Ops: env.deps.Ops, Compose: configOnlyCompose{}, Engine: pingableEngine{env.eng},
+				Containers: staleStatus{container(tc.snapshot)}, Now: env.deps.Now,
+			})
+			env.newRunner()
+			env.run(t)
+			_, data := env.local.only(t)
+			if _, m := readArchive(t, data); len(m.Stacks) != 1 || m.Stacks[0].WasRunning != tc.wantRunning {
+				t.Errorf("manifest stacks = %+v, want web with wasRunning %t", m.Stacks, tc.wantRunning)
+			}
+		})
+	}
+}
+
+type pingableEngine struct{ *runnerEngine }
+
+func (pingableEngine) Ping(context.Context) error { return nil }
+
+// configOnlyCompose resolves every compose file to one service without mounts.
+type configOnlyCompose struct{ stacks.Compose }
+
+func (configOnlyCompose) ConfigJSON(context.Context, string) ([]byte, error) {
+	return []byte(`{"name":"web","services":{"app":{"image":"nginx:1"}}}`), nil
 }

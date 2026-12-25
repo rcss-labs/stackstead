@@ -27,7 +27,8 @@ type dbCheckReport struct {
 	Counts          map[string]int64 `json:"counts"`
 }
 
-var dbCountTables = []string{"users", "sessions", "stacks", "metric_samples", "settings"}
+var dbCountTables = []string{"users", "sessions", "stacks", "metric_samples", "settings",
+	"notify_channels", "notify_rules", "notify_incidents", "notify_incident_channels"}
 
 func dbCommand() *Command {
 	var lf localFlags

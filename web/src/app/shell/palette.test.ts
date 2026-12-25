@@ -37,6 +37,7 @@ describe('paletteEntries', () => {
       'Images',
       'Networks',
       'Storage',
+      'Updates',
       'Backups',
       'Ports',
       'Settings',

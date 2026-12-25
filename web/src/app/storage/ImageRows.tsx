@@ -12,7 +12,20 @@ import { UsedBy } from './UsedBy';
 
 const shortId = (id: string) => id.replace(/^sha256:/, '').slice(0, 12);
 
-const statusText = (image: StorageImage) => (image.containers.length ? 'in use' : image.dangling ? 'dangling' : 'no containers');
+/** A protected image reads like a protected volume, which also fits the status column. */
+export const imageStatusText = (image: StorageImage) =>
+  image.containers.length ? 'in use' : image.protection ? 'unused · protected' : image.dangling ? 'dangling' : 'no containers';
+
+function ProtectionNote({ image }: { image: StorageImage }) {
+  const { href } = useServer();
+  if (!image.protection) return null;
+  const { stack } = image.protection;
+  return (
+    <p className={styles.protection}>
+      kept to roll back stack <Link to={href(`/stacks/${encodeURIComponent(stack)}`)}>{stack}</Link>
+    </p>
+  );
+}
 
 export function ImageRows({ page, totals, dockerDown, onDelete }: { page: PageView<StorageImage>; totals: StorageKindTotals; dockerDown: boolean; onDelete: (image: StorageImage) => void }) {
   const { href } = useServer();
@@ -20,7 +33,7 @@ export function ImageRows({ page, totals, dockerDown, onDelete }: { page: PageVi
     <>
       {page.rows.map((image) => {
         const path = imagePath(image.id);
-        const status = statusText(image);
+        const status = imageStatusText(image);
         const firstUser = image.containers[0]?.name ?? image.declaredBy[0]?.stack ?? '—';
         const unique = image.size !== null && image.sharedSize !== null ? `unique ≈ ${formatBytes(Math.max(0, image.size - image.sharedSize))}` : undefined;
         return (
@@ -47,6 +60,7 @@ export function ImageRows({ page, totals, dockerDown, onDelete }: { page: PageVi
               </div>
               <span className={styles.sub}>{`${status} · ${firstUser}`}</span>
               <div className={styles.created}>{knownTime(image.created) ? <>Created <RelativeTime iso={image.created} /></> : '—'}</div>
+              <ProtectionNote image={image} />
             </StorageCell>
             <StorageCell place="end" mono title={unique}>
               {sizeText(image.size, totals.refreshing)}
@@ -55,12 +69,14 @@ export function ImageRows({ page, totals, dockerDown, onDelete }: { page: PageVi
               <UsedBy consumers={image.containers} declarations={image.declaredBy} />
             </StorageCell>
             <StorageCell place="desktop">
-              <Tag tone={image.dangling ? 'warning' : 'muted'}>{status}</Tag>
+              <Tag tone={image.dangling && !image.protection ? 'warning' : 'muted'}>{status}</Tag>
             </StorageCell>
             <StorageCell place="action">
-              <Button variant="danger" size="sm" disabledReason={deleteDisabledReason(image, dockerDown)} onClick={() => onDelete(image)}>
-                Delete
-              </Button>
+              {!image.protection && (
+                <Button variant="danger" size="sm" disabledReason={deleteDisabledReason(image, dockerDown)} onClick={() => onDelete(image)}>
+                  Delete
+                </Button>
+              )}
             </StorageCell>
           </StorageRow>
         );

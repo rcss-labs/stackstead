@@ -17,6 +17,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Spinner } from '../components/Spinner';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useStore } from '../hooks/useStore';
+import { useStackImageUpdates } from '../updates/useStackImageUpdates';
 import { ComposeEditor } from './ComposeEditor';
 import { ComposeView } from './ComposeView';
 import { ConfigTab } from './ConfigTab';
@@ -34,16 +35,19 @@ import styles from './StackDetailScreen.module.css';
 import { useDetailLocation } from './useDetailLocation';
 import { useLiveMetrics } from './useLiveMetrics';
 import { useNowSeconds } from './useNowSeconds';
+import { useOverrideCount } from './useOverrideCount';
 import { useStackDetail } from './useStackDetail';
 
 import { FEATURE_COMPOSE_RESTORE, useServer } from '../servers/ServerContext';
 // Lazy: keeps the Dockerfile editor out of the entry chunk.
 const DockerfilePanel = lazy(() => import('./DockerfilePanel').then((m) => ({ default: m.DockerfilePanel })));
+const NotificationsTab = lazy(() => import('./NotificationsTab').then((m) => ({ default: m.NotificationsTab })));
 // README: the split pane is two columns from 760px; keep in step with the 759px rules in the pane modules.
 const wideQuery = mediaQuery('(min-width: 760px)');
 
 export function StackDetailScreen({ name }: { name: string }) {
-  const { live, href: serverHref, api, features } = useServer();
+  const { live, href: serverHref, api, features, local } = useServer();
+  const overrides = useOverrideCount(name, local);
   const { ctl, detail, notFound, loadError, operations, health, compose, composeError, cpuHour, acting, removing } = useStackDetail(name);
   const location = useDetailLocation(name, detail);
   const nowSeconds = useNowSeconds(60_000);
@@ -168,6 +172,8 @@ export function StackDetailScreen({ name }: { name: string }) {
     closeAdd();
     action?.();
   }
+
+  const imageUpdates = useStackImageUpdates(name, { guarded, onStarted: () => void ctl.loadOperations() });
 
   // ?edit=1 on a service URL (linked from the overview) opens that service's editor, through the same guard as
   // the Edit button. The parameter is consumed either way, so a reload or Back does not reopen the editor.
@@ -301,6 +307,7 @@ export function StackDetailScreen({ name }: { name: string }) {
       services: parseError ? [] : detail.services,
       selected: item,
       operationsCount: operations.length,
+      notifications: local ? { overrides: overrides.count } : undefined,
       latest,
       onSelect: (target: DetailItem) =>
         guarded(() => {
@@ -341,6 +348,7 @@ export function StackDetailScreen({ name }: { name: string }) {
             })
           }
         />
+        {!parseError && imageUpdates.bar}
         {(loadError || parseError) && <div className={styles.banners}>
         {loadError && (
           <Banner kind="warning" title="Showing the last loaded state">
@@ -493,6 +501,9 @@ export function StackDetailScreen({ name }: { name: string }) {
                 )
               }
               onStart={() => guarded(() => void ctl.act('up'))}
+              updateActions={imageUpdates.actions(selectedService.name)}
+              updateRow={imageUpdates.row(selectedService.name)}
+              updateNote={imageUpdates.note(selectedService.name)}
               latestCpu={latest.get(selectedService.name)?.cpu}
               cpuHour={cpuHour.get(selectedService.name)}
             >
@@ -569,6 +580,10 @@ export function StackDetailScreen({ name }: { name: string }) {
               onCancel={ctl.cancelOperation}
               onFinished={ctl.operationFinished}
             />
+          ) : item.kind === 'notifications' ? (
+            <Suspense fallback={<Spinner />}>
+              <NotificationsTab stackName={name} onData={overrides.accept} />
+            </Suspense>
           ) : item.kind === 'none' ? (
             <EmptyState title="No services" description="This stack has no services yet." />
           ) : null}
@@ -580,6 +595,7 @@ export function StackDetailScreen({ name }: { name: string }) {
   return (
     <>
       {body}
+      {imageUpdates.dialogs}
       <ConfirmDialog
         open={removing !== undefined}
         title="Remove service?"

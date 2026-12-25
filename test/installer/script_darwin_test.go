@@ -191,6 +191,35 @@ func TestDarwin(t *testing.T) {
 		notContains(t, "requests", reqs, "darwin_arm64")
 	})
 
+	// Go 1.27 binaries do not start before macOS 13: the script must say so
+	// before it downloads or replaces anything, also when the upgrade command
+	// of an older release runs it.
+	t.Run("RefusesMacOSBefore13", func(t *testing.T) {
+		for _, args := range [][]string{nil, {"--dry-run"}} {
+			f := newDarwinFixture(t, false, "1.0.0")
+			f.stubs["sw_vers"] = `echo 12.7.6`
+			out, errOut, code := f.run(args...)
+			mustExit(t, code, 3, out, errOut)
+			contains(t, "stderr", errOut, "macOS 13 or later", "12.7.6")
+			if reqs := requestsTo(f.base); len(reqs) != 0 {
+				t.Errorf("%v: downloaded before refusing: %v", args, reqs)
+			}
+			if _, err := os.Stat(f.p("usr")); err == nil {
+				t.Errorf("%v: files were staged", args)
+			}
+		}
+	})
+	t.Run("AcceptsMacOS13AndUninstallsOnOlder", func(t *testing.T) {
+		f := newDarwinFixture(t, false, "1.0.0")
+		f.stubs["sw_vers"] = `echo 13.0`
+		out, errOut, code := f.run()
+		mustExit(t, code, 0, out, errOut)
+		// An install made by an earlier release must still be removable.
+		g := newDarwinFixture(t, false, "1.0.0")
+		g.stubs["sw_vers"] = `echo 12.7.6`
+		out, errOut, code = g.run("--uninstall")
+		mustExit(t, code, 0, out, errOut)
+	})
 	t.Run("PlistHasAbsolutePaths", func(t *testing.T) {
 		f := newDarwinFixture(t, true, "1.0.0")
 		out, errOut, code := f.runEnv(sudoUser)

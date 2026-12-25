@@ -1,7 +1,7 @@
 // Path data from the v2 mock-up (box is drawn in the same style), drawn in a 24x24 box. Stroke icons use stroke-width 1.8 at 18 px;
 // play/stop are filled. Shapes that were <rect>/<circle> in the mock-up are expressed as paths.
 export const ICONS: Record<
-  'disk' | 'image' | 'network' | 'box' | 'plus' | 'import' | 'settings' | 'sun' | 'moon' | 'play' | 'stop' | 'restart' | 'copy' | 'search' | 'home' | 'activity' | 'more' | 'down' | 'left' | 'grid' | 'server',
+  'disk' | 'image' | 'network' | 'box' | 'plus' | 'import' | 'settings' | 'sun' | 'moon' | 'play' | 'stop' | 'restart' | 'copy' | 'search' | 'home' | 'activity' | 'more' | 'down' | 'left' | 'grid' | 'server' | 'update',
   string
 > = {
   disk: 'M3 14h18v6H3zM3 14l3-10h12l3 10M16 17h2M6 17h1',
@@ -25,5 +25,6 @@ export const ICONS: Record<
   left: 'M15 6l-6 6 6 6',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   server: 'M3 4h18v7H3zM3 13h18v7H3zM7 7.5h.01M7 16.5h.01',
+  update: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l4-4 4 4M12 8v8',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5',
 };

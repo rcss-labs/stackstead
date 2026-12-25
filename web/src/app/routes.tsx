@@ -29,6 +29,7 @@ export const ROUTES: AppRoute[] = [
   { path: '/storage', title: 'Storage', screen: lazy(() => import('./routes/Storage')) },
   { path: '/storage/images/:id', title: 'Storage', screen: lazy(() => import('./routes/StorageImage')) },
   { path: '/storage/volumes/:name', title: 'Storage', screen: lazy(() => import('./routes/StorageVolume')) },
+  { path: '/updates', title: 'Updates', screen: lazy(() => import('./routes/Updates')) },
   { path: '/images', title: 'Images', screen: lazy(() => import('./routes/Images')) },
   { path: '/images/:slug', screen: lazy(() => import('./routes/ImageDetail')) },
   { path: '/backups', title: 'Backups', screen: lazy(() => import('./routes/Backups')) },

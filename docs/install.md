@@ -10,7 +10,7 @@ Everything here is built from [`install.sh`](../install.sh), [`deploy/`](../depl
 |---|---|---|
 | Linux with systemd (Debian, Ubuntu, Fedora, Rocky, ...) | the install script, or the `.deb` / `.rpm` | a `stackstead` systemd service, enabled and started |
 | Linux without systemd (Alpine, ...) | the install script | binary, user, directories and config; start it under your own supervisor |
-| macOS (Intel or Apple silicon) | the `.pkg`, or the install script | a per-user LaunchAgent that runs while you are logged in |
+| macOS 13 or later (Intel or Apple silicon) | the `.pkg`, or the install script | a per-user LaunchAgent that runs while you are logged in |
 
 amd64 and arm64 only. Nothing installs Docker: install Docker Engine (or Docker Desktop, OrbStack,
 Colima on macOS) and the Compose v2 plugin yourself. Every installer checks for them and warns.
@@ -112,6 +112,21 @@ Private registries: the service reads Docker credentials from its own home, so l
 ```bash
 sudo -u stackstead -H docker login registry.example.com
 ```
+
+The same logins serve [image updates](api.md#image-updates). The service sets
+`DOCKER_CONFIG=/var/lib/stackstead/.docker`.
+
+- **Credential helpers** (`credsStore`, `credHelpers`) must be on the service's
+  `PATH`. With a broken or missing helper, checks of public images still succeed
+  but the pull fails: the update stops before anything is recreated, the old
+  container keeps running and the operation shows Compose's error.
+- **Private certificate authorities:** put the CA in
+  `/etc/docker/certs.d/<registry[:port]>/`, as a `.crt` file, as for Docker
+  itself (rootless: `~/.config/docker/certs.d`; Docker Desktop:
+  `~/.docker/certs.d`). Client certificates are not supported for checks.
+  Insecure registries follow the daemon's `insecure-registries`.
+- **Docker Hub rate limits:** log in, which raises the limit. Checks use `HEAD`
+  requests, which do not count as pulls; a longer check interval helps too.
 
 ## Connected servers behind a login proxy
 

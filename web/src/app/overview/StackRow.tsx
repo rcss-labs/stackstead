@@ -33,6 +33,8 @@ export interface StackRowProps {
   href?: string;
   /** Whether the ports are on the machine serving this page; defaults to the viewed server being this one. */
   portsOnThisHost?: boolean;
+  /** Services with a newer image build. */
+  updates?: string[];
 }
 
 function ledFor(s: StackSummary): { tone: LedProps['tone']; pulse: boolean } {
@@ -42,7 +44,7 @@ function ledFor(s: StackSummary): { tone: LedProps['tone']; pulse: boolean } {
   return { tone: s.status === 'stopped' ? 'faint' : 'muted', pulse: false };
 }
 
-export function StackRow({ stack: s, failing, usage, running, reason, acting, onAct, serverName, href: hrefOverride, portsOnThisHost }: StackRowProps) {
+export function StackRow({ stack: s, failing, usage, running, reason, acting, onAct, serverName, href: hrefOverride, portsOnThisHost, updates }: StackRowProps) {
   const navigate = useNavigate();
   const { href: toServerHref, local } = useServer();
   const href = hrefOverride ?? toServerHref(`/stacks/${encodeURIComponent(s.name)}`);
@@ -72,6 +74,11 @@ export function StackRow({ stack: s, failing, usage, running, reason, acting, on
             {s.name}
           </Link>
           {s.origin === 'external' && <Tag>imported</Tag>}
+          {updates && updates.length > 0 && (
+            <span title={`Updates available: ${updates.join(', ')}`}>
+              <Tag tone="info">{`↑ ${updates.length}`}</Tag>
+            </span>
+          )}
           {s.libraryUpdates > 0 && <Tag tone="info">{`${s.libraryUpdates} ${s.libraryUpdates === 1 ? 'update' : 'updates'}`}</Tag>}
           {running && <Spinner label={`Operation running on ${s.name}`} />}
         </div>

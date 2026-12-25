@@ -88,6 +88,8 @@ type ContainerInspect struct {
 	Ports                                           []Port
 	Networks                                        map[string]string // network name -> IPv4 address
 	Mounts                                          []Mount
+	RestartCount                                    int
+	Healthcheck                                     *HealthConfig // nil when the container has none
 }
 
 // Network is a Docker network with its IPv4 IPAM configuration.
@@ -196,10 +198,11 @@ func (r apiNetwork) toNetwork() Network {
 }
 
 type apiInspect struct {
-	ID    string `json:"Id"`
-	Name  string
-	Image string
-	State struct {
+	ID           string `json:"Id"`
+	Name         string
+	Image        string
+	RestartCount int
+	State        struct {
 		Status     string
 		Running    bool
 		ExitCode   int
@@ -208,8 +211,9 @@ type apiInspect struct {
 		Health     *struct{ Status string }
 	}
 	Config struct {
-		Image  string
-		Labels map[string]string
+		Image       string
+		Labels      map[string]string
+		Healthcheck *apiHealthConfig
 	}
 	HostConfig struct {
 		RestartPolicy struct{ Name string }
@@ -237,6 +241,8 @@ func (r apiInspect) toInspect() ContainerInspect {
 	if h := r.State.Health; h != nil && h.Status != "" {
 		out.Health = h.Status
 	}
+	out.RestartCount = r.RestartCount
+	out.Healthcheck = r.Config.Healthcheck.toHealthConfig()
 	// Docker reports the zero time as year 1; normalise to the Go zero value.
 	if out.StartedAt.Year() <= 1 {
 		out.StartedAt = time.Time{}

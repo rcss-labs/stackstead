@@ -130,8 +130,8 @@ func TestOpenCreatesStacksTableAtLatestVersion(t *testing.T) {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 10 {
-		t.Errorf("user_version = %d, want 10", version)
+	if version != 12 {
+		t.Errorf("user_version = %d, want 12", version)
 	}
 	if _, err := db.Exec(`INSERT INTO stacks (name, compose_path, origin, project, created_at) VALUES ('a', '/a/compose.yaml', 'managed', 'a', 0)`); err != nil {
 		t.Fatalf("insert stack: %v", err)
@@ -257,8 +257,8 @@ func TestOpenUpgradesVersion3DatabaseKeepingStacks(t *testing.T) {
 
 func TestMigrationAddsPeerTables(t *testing.T) {
 	db := openTemp(t)
-	if got := store.SupportedSchema(); got != 10 {
-		t.Fatalf("SupportedSchema = %d, want 10", got)
+	if got := store.SupportedSchema(); got != 12 {
+		t.Fatalf("SupportedSchema = %d, want 12", got)
 	}
 	for _, table := range []string{"peers", "connection_tokens"} {
 		count(t, db, table)
@@ -366,4 +366,28 @@ func TestOpenKeepsDatabaseFilePrivate(t *testing.T) {
 			t.Errorf("mode = %o, want 600", got)
 		}
 	})
+}
+
+func TestMigrationUpdatesTables(t *testing.T) {
+	db := openTemp(t)
+	for _, q := range []string{
+		`INSERT INTO image_checks (ref, platform, checked_at) VALUES ('docker.io/library/nginx:1', 'linux/amd64', 1)`,
+		`INSERT INTO update_policies (stack, service, policy) VALUES ('s', 'web', 'notify')`,
+		`INSERT INTO rollback_images (stack, service, image_id, repo_digest, ref, tag, created_at, rollback_ref) VALUES ('s', 'web', 'sha256:a', '', 'nginx', '1', 1, 'stackstead-rollback/s/web:previous')`,
+		`INSERT INTO update_runs (id, op_id, stack, action, started_at, result, auto_rollback) VALUES (7, 'op', 's', 'update', 1, 'running', 1)`,
+		`INSERT INTO update_items (run_id, service, from_ref, from_image, from_digest, to_ref, result) VALUES (7, 'web', 'nginx', 'sha256:a', '', 'nginx', 'updating')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO update_policies (stack, service, policy) VALUES ('s', 'db', 'auto')`); err == nil {
+		t.Error("an unknown policy was accepted")
+	}
+	if _, err := db.Exec(`DELETE FROM update_runs WHERE id = 7`); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, "update_items"); n != 0 {
+		t.Errorf("items left after deleting their run: %d", n)
+	}
 }
