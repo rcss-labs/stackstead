@@ -1,6 +1,6 @@
-# Stackstead build entry point. Only `ui`, `build`, `release`, `ui-check`,
-# `ui-test` and `check` need Node; `test` and `e2e` do not build the UI.
-.PHONY: help check-go-version ui ui-check ui-test build build-go binaries release dist verify-release dist-clean packages pkg pkg-skip package-lint lint-image print-lint-image installer-test test check e2e clean
+# Stackstead build entry point. Only `ui`, `build`, `release`, `ui-check`, `ui-test`,
+# `lint`, `lint-web` and `check` need Node; `test`, `lint-go` and `e2e` do not build the UI.
+.PHONY: help check-go-version ui ui-check ui-test lint lint-go lint-web build build-go binaries release dist verify-release dist-clean packages pkg pkg-skip package-lint lint-image print-lint-image installer-test test check e2e clean
 
 BIN := bin
 
@@ -30,6 +30,21 @@ ui-check: web/node_modules/.package-lock.json ## Type-check the web UI (tsc --no
 # Depends on ui so bundle.test.ts finds web/dist and the build-shape tests run instead of skipping.
 ui-test: ui ## Run the web UI unit tests (vitest, after a build)
 	cd web && npm run test
+
+# golangci-lint is built from the pinned release with the module's Go (go.sum database verified);
+# CI passes its checksum-verified download as GOLANGCI_LINT. Keep the version in step with ci.yml.
+# Only lines changed since LINT_BASE are reported (.golangci.yml); LINT_BASE= reports everything.
+GOLANGCI_LINT_VERSION := v2.16.0
+GOLANGCI_LINT ?= GOTOOLCHAIN=$(shell go env GOVERSION)+auto go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+LINT_BASE ?= origin/main
+
+lint: lint-go lint-web ## Run both linters
+
+lint-go: ## Lint the Go code changed since LINT_BASE (golangci-lint)
+	$(GOLANGCI_LINT) run --new-from-merge-base=$(LINT_BASE)
+
+lint-web: web/node_modules/.package-lock.json ## Lint the web UI (oxlint)
+	cd web && npm run lint
 
 build: ui ## Build the UI, then the static binary
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BIN)/stackstead ./cmd/stackstead
@@ -62,7 +77,7 @@ MKRELEASE_EXTRAS = \
 # Release guard (issue #23): the binaries embed the Go standard library, so an older compiler
 # ships its known vulnerabilities whatever go.mod says. GO_RELEASE_MIN is the lowest patched
 # release; `binaries` (and so `release` and `dist`) refuse an older `go`. Raise it with go.mod's `go` line.
-GO_RELEASE_MIN ?= 1.26.12
+GO_RELEASE_MIN ?= 1.27.5
 check-go-version: ## Refuse to build release artifacts with a Go older than GO_RELEASE_MIN
 	@have=$$(go env GOVERSION | sed -e 's/^go//' -e 's/[^0-9.].*//'); \
 	[ -n "$$have" ] || { echo "cannot determine the Go version (go env GOVERSION)"; exit 1; }; \
@@ -106,7 +121,7 @@ endif
 # --- Packages (deb + rpm via nfpm). NFPM_VERSION is pinned to an exact release (never
 # latest) so builds are reproducible; `go run pkg@version` is verified by the Go sumdb and
 # needs no go.mod change. Override NFPM= to use a local nfpm binary.
-NFPM_VERSION := v2.43.1
+NFPM_VERSION := v2.49.2
 NFPM ?= go run github.com/goreleaser/nfpm/v2/cmd/nfpm@$(NFPM_VERSION)
 PKG_ARCHES ?= amd64 arm64
 # Version fields come from `mkrelease -print-version` (ver<TAB>pkgver<TAB>prerelease), the same
@@ -190,7 +205,7 @@ space := $(null) $(null)
 test: ## Go tests (no Node needed)
 	go test -race -timeout 300s ./...
 
-check: ui-check ui-test ## Vet, gofmt, Go tests, UI checks and tests
+check: lint ui-check ui-test ## Lint, vet, gofmt, Go tests, UI checks and tests
 	go vet ./...
 	@test -z "$$(gofmt -l .)" || { echo "gofmt needed:"; gofmt -l .; exit 1; }
 	$(MAKE) test

@@ -10,7 +10,7 @@ Everything here is built from [`install.sh`](../install.sh), [`deploy/`](../depl
 |---|---|---|
 | Linux with systemd (Debian, Ubuntu, Fedora, Rocky, ...) | the install script, or the `.deb` / `.rpm` | a `stackstead` systemd service, enabled and started |
 | Linux without systemd (Alpine, ...) | the install script | binary, user, directories and config; start it under your own supervisor |
-| macOS (Intel or Apple silicon) | the `.pkg`, or the install script | a per-user LaunchAgent that runs while you are logged in |
+| macOS 13 or later (Intel or Apple silicon) | the `.pkg`, or the install script | a per-user LaunchAgent that runs while you are logged in |
 
 amd64 and arm64 only. Nothing installs Docker: install Docker Engine (or Docker Desktop, OrbStack,
 Colima on macOS) and the Compose v2 plugin yourself. Every installer checks for them and warns.

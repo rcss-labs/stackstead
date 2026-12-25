@@ -201,7 +201,7 @@ Prefer to hack on it, or try it without installing a service? You need Docker En
 and the Docker Compose v2 plugin (`docker compose`).
 
 ```bash
-make build                 # needs Go and Node >= 22; produces bin/stackstead (the UI build enforces the bundle and font budgets)
+make build                 # needs Go and Node >= 26; produces bin/stackstead (the UI build enforces the bundle and font budgets)
 ./bin/stackstead serve     # listens on http://127.0.0.1:8420
 ```
 

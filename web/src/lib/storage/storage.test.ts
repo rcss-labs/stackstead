@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { filterImages, filterVolumes, imageCounts, volumeCounts, reclaimText, deleteDisabledReason, imagePath, pageView } from './storage';
-import type { StorageImage, StorageVolume } from '../api/types';
 import { consumer, declaration, image, volume } from './fixtures';
 describe('storage presentation rules', () => {
   it('counts overlapping chips and searches image tags, ids and declared stacks', () => {
