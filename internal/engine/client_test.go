@@ -955,3 +955,13 @@ func TestInspectContainerNotFound(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestInfoReadsDockerRootDir(t *testing.T) {
+	var info Info
+	if err := json.Unmarshal([]byte(`{"NCPU":2,"MemTotal":5,"DockerRootDir":"/var/lib/docker"}`), &info); err != nil {
+		t.Fatal(err)
+	}
+	if info.DockerRootDir != "/var/lib/docker" {
+		t.Fatalf("DockerRootDir = %q", info.DockerRootDir)
+	}
+}

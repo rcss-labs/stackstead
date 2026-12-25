@@ -10,8 +10,10 @@ import (
 	"github.com/rcss-labs/stackstead/internal/stacks"
 )
 
-// restartLoopThreshold is the restart count in 24 h that makes a loop.
-const restartLoopThreshold = 3
+// DefaultRestartThreshold is the restart count in 24 h that makes a loop.
+const DefaultRestartThreshold = 3
+
+func defaultRestartThreshold(string, string) int { return DefaultRestartThreshold }
 
 // item is an alert with the internal identity Engine tracks "since" by.
 type item struct {
@@ -21,15 +23,17 @@ type item struct {
 	startedAt     time.Time // when the problem began, if known; otherwise Engine uses first observation
 }
 
-// key identifies an alert by names, not ids, so a recreated container keeps it.
-func (i item) key() string {
-	return strings.Join([]string{i.Kind, i.Stack, i.Service, i.Container, i.subject}, "|")
+// alert is the item as Engine returns it, carrying the identity behind Key.
+func (i item) alert() Alert {
+	a := i.Alert
+	a.subject = i.subject
+	return a
 }
 
 // Evaluate applies the alert rules. Since is left zero; Engine fills it.
 // restarts is keyed by container id and may be nil.
 func Evaluate(details []stacks.Detail, containers []engine.Container, restarts map[string]int, connected, degraded bool) []Alert {
-	items := evaluate(details, containers, restarts, connected, degraded)
+	items := evaluate(details, containers, restarts, connected, degraded, defaultRestartThreshold)
 	out := make([]Alert, len(items))
 	for i, it := range items {
 		out[i] = it.Alert
@@ -37,7 +41,7 @@ func Evaluate(details []stacks.Detail, containers []engine.Container, restarts m
 	return out
 }
 
-func evaluate(details []stacks.Detail, containers []engine.Container, restarts map[string]int, connected, degraded bool) []item {
+func evaluate(details []stacks.Detail, containers []engine.Container, restarts map[string]int, connected, degraded bool, restartThreshold func(stack, service string) int) []item {
 	var out []item
 	byProject := map[string]stacks.Detail{}
 	for _, d := range details {
@@ -47,7 +51,7 @@ func evaluate(details []stacks.Detail, containers []engine.Container, restarts m
 	}
 	for _, c := range containers {
 		d, registered := byProject[c.Project()]
-		out = append(out, containerAlerts(d, registered, c, restarts[c.ID])...)
+		out = append(out, containerAlerts(d, registered, c, restarts[c.ID], restartThreshold)...)
 	}
 	for _, d := range details {
 		out = append(out, portClashes(d, details, containers)...)
@@ -74,7 +78,7 @@ func evaluate(details []stacks.Detail, containers []engine.Container, restarts m
 // containerAlerts covers exited (registered stacks only), unhealthy and
 // restart_loop (any container). Stack and service are filled only for a
 // container of a registered stack; otherwise messages name the container.
-func containerAlerts(d stacks.Detail, registered bool, c engine.Container, restarts int) []item {
+func containerAlerts(d stacks.Detail, registered bool, c engine.Container, restarts int, restartThreshold func(stack, service string) int) []item {
 	base := Alert{Container: c.Name}
 	label := c.Name
 	if registered {
@@ -104,7 +108,7 @@ func containerAlerts(d stacks.Detail, registered bool, c engine.Container, resta
 	if c.Health() == "unhealthy" {
 		add(KindUnhealthy, SeverityDanger, label+" is unhealthy")
 	}
-	if restarts >= restartLoopThreshold {
+	if restarts >= restartThreshold(base.Stack, base.Service) {
 		add(KindRestartLoop, SeverityWarning, fmt.Sprintf("%s restarted %d times in 24h", label, restarts))
 	}
 	return out

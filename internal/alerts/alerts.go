@@ -4,6 +4,7 @@ package alerts
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/rcss-labs/stackstead/internal/backup"
@@ -23,6 +24,7 @@ const (
 	KindMetricsDegraded    = "metrics_degraded"
 	KindBackupFailed       = "backup_failed"
 	KindBackupPartial      = "backup_partial"
+	KindDiskLow            = "disk_low"
 )
 
 // Severities, most urgent first.
@@ -41,6 +43,14 @@ type Alert struct {
 	// MemLimit is 0 when the container has no memory limit.
 	ExitCode *int
 	MemLimit int64
+
+	subject string // set by Engine; distinguishes alerts that share the other names
+}
+
+// Key identifies an alert returned by Engine by names, not ids, so a recreated
+// container or a restarted server keeps it.
+func (a Alert) Key() string {
+	return strings.Join([]string{a.Kind, a.Stack, a.Service, a.Container, a.subject}, "|")
 }
 
 // ContainerInspector reads one container's inspect data; satisfied by *engine.Client.

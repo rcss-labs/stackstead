@@ -108,10 +108,11 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 	return v.Version, nil
 }
 
-// Info is the part of /info the host collector reads.
+// Info is the part of /info Stackstead reads.
 type Info struct {
-	NCPU     int
-	MemTotal uint64
+	NCPU          int
+	MemTotal      uint64
+	DockerRootDir string
 }
 
 // Info returns the engine's CPU count and total memory.
