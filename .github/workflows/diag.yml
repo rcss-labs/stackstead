@@ -37,7 +37,7 @@ jobs:
             [ "$a" = create ] && create=1
             prev=$a
           done
-          if [ -n "$create" ] && grep -q '/x.conf' "$bundle/config.json" 2>/dev/null; then sleep 0.25; fi
+          if [ -n "$create" ] && grep -q '/x.conf' "$bundle/config.json" 2>/dev/null; then sleep 0.1$((RANDOM % 5))$((RANDOM % 10)); fi
           exec runc "$@"
           EOF
           sudo chmod +x /usr/local/bin/slow-runc
@@ -51,7 +51,7 @@ jobs:
         run: |
           fail=0
           cd cmd/stackstead
-          for i in $(seq 12); do
+          for i in $(seq 20); do
             /tmp/e2e.test -test.count=1 -test.timeout 400s -test.run '^TestE2EBackupRestore$' -test.v || fail=1
           done
           exit $fail
