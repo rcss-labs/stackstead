@@ -90,14 +90,14 @@ func (s *dockerConfigStore) Get(ctx context.Context, registryHost string) (Crede
 	if registryHost == hubRegistry {
 		server = hubServerURL
 	}
-	helper := config.CredHelpers[server]
-	if helper == "" {
+	helper, listed := config.CredHelpers[server]
+	if !listed { // an empty name selects the auths section
 		helper = config.CredsStore
 	}
 	if helper != "" {
 		return s.fromHelper(ctx, helper, server)
 	}
-	entry, ok := config.entry(server, registryHost)
+	entry, ok := config.entry(server)
 	if !ok {
 		return Credentials{}, false, nil
 	}
@@ -138,14 +138,18 @@ func (s *dockerConfigStore) load() (dockerConfig, error) {
 	}
 	defer file.Close()
 	body, err := io.ReadAll(io.LimitReader(file, maxDockerConfig+1))
+	if err == nil && len(bytes.TrimSpace(body)) == 0 {
+		return config, nil // as Docker does
+	}
 	if err != nil || len(body) > maxDockerConfig || json.Unmarshal(body, &config) != nil {
 		return dockerConfig{}, fmt.Errorf("cannot read the docker config %s: not a valid config file", path)
 	}
 	return config, nil
 }
 
-// entry finds the auths entry for a registry, also under keys written as URLs.
-func (c dockerConfig) entry(server, registryHost string) (authEntry, bool) {
+// entry finds the auths entry for server, also under a legacy key written as a
+// URL. Docker Hub's own key is a URL, so it only matches exactly, as in Docker.
+func (c dockerConfig) entry(server string) (authEntry, bool) {
 	if e, ok := c.Auths[server]; ok {
 		return e, true
 	}
@@ -155,10 +159,7 @@ func (c dockerConfig) entry(server, registryHost string) (authEntry, bool) {
 			host = key
 		}
 		host, _, _ = strings.Cut(host, "/")
-		if host == "index.docker.io" || host == hubAPIHost {
-			host = hubRegistry
-		}
-		if host == registryHost {
+		if host == server {
 			return e, true
 		}
 	}

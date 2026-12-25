@@ -630,3 +630,235 @@ func TestCancelledContextIsReported(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestInsecureRegistryWithUntrustedCertificateUsesTLS(t *testing.T) {
+	s := fakeTLS(t)
+	s.Auth, s.Username, s.Password = regtest.AuthBearer, "bob", "fake-password"
+	digest, _ := s.PutImage("app", "1", regtest.Image{})
+	// Loopback counts as insecure, as in Docker, so the certificate is not checked.
+	got, err := regclient.NewClient(regclient.Options{Credentials: login}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+	if err != nil || got != digest {
+		t.Errorf("insecure registry: %q, %v; want %q", got, err, digest)
+	}
+
+	verifying := dialTo(map[string]*regtest.Server{"registry.test": s})
+	verifying.TLSClientConfig = nil
+	before := len(s.Requests())
+	_, err = regclient.NewClient(regclient.Options{Transport: verifying}).HeadDigest(ctx, ref(t, "registry.test/app:1"))
+	wantKind(t, err, regclient.KindNetwork)
+	if len(s.Requests()) != before {
+		t.Error("a registry that is not insecure was used with an untrusted certificate")
+	}
+}
+
+// insecureWorld is an insecure registry with separate servers on ports 443 and
+// 80, of which the first can be down.
+type insecureWorld struct {
+	secure, plain *regtest.Server
+	tlsDown       bool
+	now           time.Time
+	client        *regclient.Client
+}
+
+func newInsecureWorld(t *testing.T) *insecureWorld {
+	t.Helper()
+	w := &insecureWorld{secure: fakeTLS(t), plain: fake(t), now: time.Now()}
+	for _, s := range []*regtest.Server{w.secure, w.plain} {
+		s.PutImage("app", "1", regtest.Image{})
+	}
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			target := w.plain
+			if addr == "registry.test:443" {
+				target = w.secure
+			}
+			if !strings.HasPrefix(addr, "registry.test:") || target == w.secure && w.tlsDown {
+				return nil, errors.New("connection refused")
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, target.Listener.Addr().String())
+		},
+	}
+	w.client = regclient.NewClient(regclient.Options{
+		Credentials: login,
+		Transport:   transport,
+		Insecure:    func(string) bool { return true },
+		Now:         func() time.Time { return w.now },
+	})
+	return w
+}
+
+func TestNoPlainHTTPAfterRegistryAnsweredOverTLS(t *testing.T) {
+	r := ref(t, "registry.test/app:1")
+	t.Run("registry stops answering", func(t *testing.T) {
+		w := newInsecureWorld(t)
+		if _, err := w.client.HeadDigest(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		w.tlsDown = true
+		_, err := w.client.HeadDigest(ctx, r)
+		wantKind(t, err, regclient.KindNetwork)
+		if reqs := w.plain.Requests(); len(reqs) != 0 {
+			t.Errorf("fell back to plain HTTP: %+v", reqs)
+		}
+	})
+	t.Run("redirect target is unreachable", func(t *testing.T) {
+		w := newInsecureWorld(t)
+		w.secure.Intercept = func(rw http.ResponseWriter, req *http.Request) bool {
+			http.Redirect(rw, req, "https://cdn.test/blob", http.StatusTemporaryRedirect)
+			return true
+		}
+		_, err := w.client.HeadDigest(ctx, r)
+		wantKind(t, err, regclient.KindNetwork)
+		if reqs := w.plain.Requests(); len(reqs) != 0 {
+			t.Errorf("fell back to plain HTTP: %+v", reqs)
+		}
+	})
+}
+
+func TestPlainHTTPRegistryIsProbedForTLSAgain(t *testing.T) {
+	w := newInsecureWorld(t)
+	w.tlsDown = true
+	r := ref(t, "registry.test/app:1")
+	head := func() {
+		t.Helper()
+		if _, err := w.client.HeadDigest(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head()
+	w.tlsDown = false
+	w.now = w.now.Add(time.Hour)
+	head()
+	if len(w.plain.Requests()) != 1 || len(w.secure.Requests()) != 1 {
+		t.Errorf("%d plain and %d TLS requests, want 1 and 1", len(w.plain.Requests()), len(w.secure.Requests()))
+	}
+}
+
+func TestManifestAcceptsPlatformsTheHostCanRun(t *testing.T) {
+	arm := func(variant string) regtest.Image {
+		return regtest.Image{OS: "linux", Architecture: "arm", Variant: variant}
+	}
+	other := regtest.Image{OS: "linux", Architecture: "s390x"}
+	for name, tc := range map[string]struct {
+		host   regclient.Platform
+		images []regtest.Image
+		want   int
+	}{
+		"armv7 runs v6":               {regclient.Platform{OS: "linux", Architecture: "armv7l"}, []regtest.Image{other, arm("v5"), arm("v6")}, 2},
+		"arm without variant is v7":   {regclient.Platform{OS: "linux", Architecture: "armv7l"}, []regtest.Image{arm("v6"), arm("")}, 1},
+		"arm64 runs 32-bit arm":       {regclient.Platform{OS: "linux", Architecture: "aarch64"}, []regtest.Image{other, arm("v6"), arm("v7")}, 2},
+		"amd64 runs 386":              {regclient.Platform{OS: "linux", Architecture: "x86_64"}, []regtest.Image{other, {OS: "linux", Architecture: "386"}}, 1},
+		"amd64 is preferred over 386": {regclient.Platform{OS: "linux", Architecture: "x86_64"}, []regtest.Image{{OS: "linux", Architecture: "386"}, {OS: "linux", Architecture: "amd64"}}, 1},
+		"amd64 v1 is the plain amd64": {regclient.Platform{OS: "linux", Architecture: "x86_64"}, []regtest.Image{{OS: "linux", Architecture: "amd64", Variant: "v3"}, {OS: "linux", Architecture: "amd64", Variant: "v1"}}, 1},
+		"armv6 does not run v7":       {regclient.Platform{OS: "linux", Architecture: "armv6l"}, []regtest.Image{arm("v7")}, -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := fake(t)
+			_, manifests := s.PutIndex("app", "1", tc.images...)
+			m, err := regclient.NewClient(regclient.Options{}).Manifest(ctx, ref(t, s.Host()+"/app:1"), tc.host)
+			if tc.want < 0 {
+				wantKind(t, err, regclient.KindNotFound)
+				return
+			}
+			if err != nil || m.PlatformDigest != manifests[tc.want] {
+				t.Errorf("Manifest = %+v, %v; want platform %s of %v", m, err, manifests[tc.want], manifests)
+			}
+		})
+	}
+}
+
+func TestSupportedChallengeFoundAmongSeveral(t *testing.T) {
+	s := fake(t)
+	s.Auth, s.Username, s.Password = regtest.AuthBasic, "bob", "fake-password"
+	digest, _ := s.PutImage("app", "1", regtest.Image{})
+	s.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") != "" {
+			return false
+		}
+		w.Header().Add("WWW-Authenticate", "Negotiate")
+		w.Header().Add("WWW-Authenticate", `Basic realm="fake"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		return true
+	}
+	got, err := regclient.NewClient(regclient.Options{Credentials: login}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+	if err != nil || got != digest {
+		t.Errorf("HeadDigest = %q, %v; want %q", got, err, digest)
+	}
+}
+
+func TestTokenServerOutageIsNotAnAuthError(t *testing.T) {
+	s := fake(t)
+	s.Auth = regtest.AuthBearer
+	s.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/token" {
+			return false
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	}
+	_, err := regclient.NewClient(regclient.Options{}).HeadDigest(ctx, ref(t, s.Host()+"/app:1"))
+	if e := wantKind(t, err, regclient.KindProtocol); strings.Contains(e.Msg, "docker login") {
+		t.Errorf("Msg = %q, but logging in does not help", e.Msg)
+	}
+}
+
+func TestCachedTokenStaysWithItsRegistryAndRepository(t *testing.T) {
+	first, second := fake(t), fake(t)
+	for _, s := range []*regtest.Server{first, second} {
+		s.Auth = regtest.AuthBearer
+		s.PutImage("app", "1", regtest.Image{})
+		s.PutImage("other", "1", regtest.Image{})
+	}
+	c := regclient.NewClient(regclient.Options{})
+	for _, name := range []string{first.Host() + "/app:1", first.Host() + "/other:1", second.Host() + "/app:1"} {
+		if _, err := c.HeadDigest(ctx, ref(t, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first request for each repository of each registry carries no token yet.
+	seen := map[string]bool{}
+	for _, r := range append(first.Requests(), second.Requests()...) {
+		if key := r.Host + r.Path; r.Path != "/token" && !seen[key] {
+			seen[key] = true
+			if r.Header.Get("Authorization") != "" {
+				t.Errorf("%s got a token issued for something else", key)
+			}
+		}
+	}
+}
+
+func TestTokenRealmOfRedirectTargetGetsNoCredentials(t *testing.T) {
+	registry, cdn := fakeTLS(t), fakeTLS(t)
+	cdn.Auth = regtest.AuthBearer
+	registry.Intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		http.Redirect(w, r, "https://cdn.test"+r.URL.Path, http.StatusTemporaryRedirect)
+		return true
+	}
+	servers := map[string]*regtest.Server{"registry.test": registry, "cdn.test": cdn}
+	c := regclient.NewClient(regclient.Options{Credentials: login, Transport: dialTo(servers)})
+	_, err := c.HeadDigest(ctx, ref(t, "registry.test/app:1"))
+	wantKind(t, err, regclient.KindAuth)
+	if count(cdn, "GET", "/token") != 0 {
+		t.Errorf("the login was sent to a realm the redirect target chose: %+v", cdn.Requests())
+	}
+}
+
+func TestAuthorizationDroppedOnRedirectToPlainHTTP(t *testing.T) {
+	w := newInsecureWorld(t)
+	w.secure.Auth, w.secure.Username, w.secure.Password = regtest.AuthBasic, "bob", "fake-password"
+	w.secure.Intercept = func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") == "" {
+			return false
+		}
+		http.Redirect(rw, r, "http://registry.test"+r.URL.Path, http.StatusTemporaryRedirect)
+		return true
+	}
+	if _, err := w.client.HeadDigest(ctx, ref(t, "registry.test/app:1")); err != nil {
+		t.Fatal(err)
+	}
+	reqs := w.plain.Requests()
+	if len(reqs) != 1 || reqs[0].Header.Get("Authorization") != "" {
+		t.Errorf("plain HTTP requests = %+v, want one without Authorization", reqs)
+	}
+}

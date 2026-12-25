@@ -18,6 +18,7 @@ var (
 	domainPattern = regexp.MustCompile(`^(?:\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*)(?::[0-9]{1,5})?$`)
 	repoPattern   = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$`)
 	tagPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
+	imageID       = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	digestPattern = regexp.MustCompile(`^(?:sha256:[a-f0-9]{64}|sha512:[a-f0-9]{128})$`)
 )
 
@@ -34,6 +35,9 @@ func ParseReference(s string) (Reference, error) {
 	invalid := func() (Reference, error) {
 		return Reference{}, fmt.Errorf("invalid image reference %q", s)
 	}
+	if imageID.MatchString(s) {
+		return invalid()
+	}
 	name, digest, pinned := strings.Cut(s, "@")
 	if pinned && !digestPattern.MatchString(digest) {
 		return invalid()
@@ -49,10 +53,10 @@ func ParseReference(s string) (Reference, error) {
 	}
 
 	registry, repository := hubRegistry, name
-	if first, rest, found := strings.Cut(name, "/"); found && (strings.ContainsAny(first, ".:") || first == "localhost") {
+	if first, rest, found := strings.Cut(name, "/"); found && (strings.ContainsAny(first, ".:") || first == "localhost" || first != strings.ToLower(first)) {
 		registry, repository = first, rest
 	}
-	if registry == "index.docker.io" || registry == hubAPIHost {
+	if registry == "index.docker.io" {
 		registry = hubRegistry
 	}
 	if !domainPattern.MatchString(registry) || len(registry)+len(repository) > maxNameLen || !repoPattern.MatchString(repository) {

@@ -79,9 +79,24 @@ func basic(creds Credentials) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(creds.Username+":"+creds.Password))
 }
 
+// pickChallenge returns the scheme and parameters of the challenge to answer:
+// Bearer, else Basic, else whatever came first.
+func pickChallenge(headers []string) (scheme, params string) {
+	for _, header := range headers {
+		s, p, _ := strings.Cut(strings.TrimSpace(header), " ")
+		if strings.EqualFold(s, "bearer") {
+			return s, p
+		}
+		if scheme == "" || strings.EqualFold(s, "basic") && !strings.EqualFold(scheme, "basic") {
+			scheme, params = s, p
+		}
+	}
+	return scheme, params
+}
+
 // authorize answers the challenge in a 401 from the registry.
 func (c *Client) authorize(ctx context.Context, ref Reference, challenged *response) (authorization, error) {
-	scheme, rest, _ := strings.Cut(strings.TrimSpace(challenged.header.Get("WWW-Authenticate")), " ")
+	scheme, rest := pickChallenge(challenged.header.Values("WWW-Authenticate"))
 	params := map[string]string{}
 	for _, m := range challengeParam.FindAllStringSubmatch(rest, -1) {
 		params[strings.ToLower(m[1])] = m[2] + m[3]
@@ -154,6 +169,9 @@ func (c *Client) token(ctx context.Context, ref Reference, params map[string]str
 			return none, protocolError("token request: %s", e.Msg)
 		}
 		return none, err
+	}
+	if resp.status >= 500 {
+		return none, protocolError("the token server of %s answered with status %d", ref.Registry, resp.status)
 	}
 	if resp.status != http.StatusOK {
 		return none, authError(ref, "the token request was refused")

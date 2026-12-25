@@ -226,3 +226,35 @@ func TestCredentialsNeverFormatted(t *testing.T) {
 		t.Errorf("credentials leak: %s", out)
 	}
 }
+
+func TestEmptyCredHelperTurnsTheDefaultStoreOff(t *testing.T) {
+	run := func(context.Context, string, string) ([]byte, error) {
+		t.Error("helper run")
+		return nil, errors.New("run")
+	}
+	store := regclient.NewDockerConfigStore(configDir(t, `{
+		"auths": {"registry.test": {"auth": "`+auth("file", "fake-password")+`"}},
+		"credsStore": "desktop",
+		"credHelpers": {"registry.test": ""}
+	}`), run)
+	creds, ok, err := store.Get(ctx, "registry.test")
+	if err != nil || !ok || creds.Username != "file" {
+		t.Errorf("Get = user %q, %v, %v; want the auths entry", creds.Username, ok, err)
+	}
+}
+
+func TestHubLoginOnlyUnderDockersKey(t *testing.T) {
+	for _, key := range []string{"docker.io", "index.docker.io", "https://registry-1.docker.io", "https://index.docker.io/v1/access-token"} {
+		store := regclient.NewDockerConfigStore(configDir(t, `{"auths": {"`+key+`": {"auth": "`+auth("stale", "fake-password")+`"}}}`), nil)
+		if creds, ok, err := store.Get(ctx, "docker.io"); err != nil || ok {
+			t.Errorf("key %q: user %q, %v, %v; docker does not use it for Docker Hub", key, creds.Username, ok, err)
+		}
+	}
+}
+
+func TestEmptyDockerConfigFileMeansAnonymous(t *testing.T) {
+	_, ok, err := regclient.NewDockerConfigStore(configDir(t, ""), nil).Get(ctx, "registry.test")
+	if err != nil || ok {
+		t.Errorf("Get = %v, %v", ok, err)
+	}
+}

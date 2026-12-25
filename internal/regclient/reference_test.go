@@ -22,6 +22,8 @@ func TestParseReferenceNormalizes(t *testing.T) {
 		"registry:5000/x@" + digest:   {regclient.Reference{Registry: "registry:5000", Repository: "x", Digest: digest}, "registry:5000/x@" + digest, "registry:5000"},
 		"nginx:1.27@" + digest:        {regclient.Reference{Registry: "docker.io", Repository: "library/nginx", Tag: "1.27", Digest: digest}, "docker.io/library/nginx:1.27@" + digest, "registry-1.docker.io"},
 		"[::1]:5000/a/b:1":            {regclient.Reference{Registry: "[::1]:5000", Repository: "a/b", Tag: "1"}, "[::1]:5000/a/b:1", "[::1]:5000"},
+		"registry-1.docker.io/o/r":    {regclient.Reference{Registry: "registry-1.docker.io", Repository: "o/r", Tag: "latest"}, "registry-1.docker.io/o/r:latest", "registry-1.docker.io"},
+		"MyRegistry/app:1":            {regclient.Reference{Registry: "MyRegistry", Repository: "app", Tag: "1"}, "MyRegistry/app:1", "MyRegistry"},
 		"Registry.Example.com/x__y:1": {regclient.Reference{Registry: "Registry.Example.com", Repository: "x__y", Tag: "1"}, "Registry.Example.com/x__y:1", "Registry.Example.com"},
 	} {
 		got, err := regclient.ParseReference(in)
@@ -40,6 +42,7 @@ func TestParseReferenceRejectsInvalid(t *testing.T) {
 		"", " nginx", "Nginx", "nginx:", "nginx:a b", "nginx@sha256:abc", "nginx@md5:" + strings.Repeat("a", 32),
 		"a//b", "../x", "ghcr.io/../x", "ghcr.io/o/r?x=1", "user@ghcr.io/o/r", "https://ghcr.io/o/r",
 		"ghcr.io:port/o/r", "ghcr.io/", "x:" + strings.Repeat("a", 129), "ghcr.io/" + strings.Repeat("a", 300),
+		strings.Repeat("a", 64), // an image ID
 	} {
 		if got, err := regclient.ParseReference(in); err == nil {
 			t.Errorf("ParseReference(%q) = %+v, want an error", in, got)

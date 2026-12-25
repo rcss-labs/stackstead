@@ -152,6 +152,9 @@ func (s *Server) PutImage(repo, tag string, img Image) (manifest, config string)
 		"os": img.OS, "architecture": img.Architecture,
 		"config": map[string]any{"Labels": img.Labels},
 	}
+	if img.Variant != "" {
+		cfg["variant"] = img.Variant // also keeps the digests of variants apart
+	}
 	if !img.Created.IsZero() {
 		cfg["created"] = img.Created.UTC().Format(time.RFC3339Nano)
 	}
