@@ -127,6 +127,7 @@ func TestE2EImageUpdates(t *testing.T) {
   web:
     image: %s:1.0
     init: true
+    pull_policy: always
     healthcheck:
       test: ["CMD", "test", "-f", "/ok"]
       interval: 1s

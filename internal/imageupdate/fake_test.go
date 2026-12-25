@@ -56,10 +56,11 @@ type world struct {
 	containers []fakeContainer
 	next       int
 
-	calls   []string // compose runs and engine writes, in order
-	regLog  []string // registry requests
-	version string
-	down    bool // docker unreachable
+	calls    []string // compose runs and engine writes, in order
+	regLog   []string // registry requests
+	version  string
+	down     bool // docker unreachable
+	restarts int
 
 	registryErr map[string]error // by reference
 	pullErr     map[string]error // by service
@@ -218,6 +219,10 @@ func (w *world) InspectContainer(ctx context.Context, cid string) (engine.Contai
 	case "healthy", "unhealthy", "starting":
 		out.Health = h
 		out.Healthcheck = &engine.HealthConfig{Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 2}
+	case "restarts": // running between crashes
+		w.restarts++
+		out.RestartCount = w.restarts
+		out.Health, out.Healthcheck = "starting", &engine.HealthConfig{Interval: 10 * time.Second, Timeout: 5 * time.Second, Retries: 2}
 	case "exits":
 		out.State, out.Status, out.Running, out.ExitCode = "exited", "exited", false, 1
 	}

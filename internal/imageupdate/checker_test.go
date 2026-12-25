@@ -293,3 +293,49 @@ func TestAnImageNamedByItsIDIsLocal(t *testing.T) {
 		t.Errorf("status = %q", got)
 	}
 }
+
+func TestRegistryFailuresKeepTheEarlierResultAndSayWhy(t *testing.T) {
+	for kind, hint := range map[regclient.Kind]string{
+		regclient.KindNetwork:  "",
+		regclient.KindAuth:     "sudo -u stackstead -H docker login docker.io",
+		regclient.KindNotFound: "",
+	} {
+		e := newEnv(t)
+		e.stack(t, "s", "services:\n  web:\n    image: web:1\n")
+		e.deployed("web:1", "s", "web", "a", "none")
+		next := e.publish("web:1", "b", "none")
+		e.check(t)
+		e.clock.Advance(time.Hour)
+		e.registryErr["docker.io/library/web:1"] = &regclient.Error{Kind: kind, Msg: "no"}
+		e.check(t)
+		got := e.item(t, "s", "web")
+		if got.ErrorKind != string(kind) || got.Status != "update_available" || got.Available == nil || got.Available.Digest != next.index() || !strings.Contains(got.Error, hint) {
+			t.Errorf("%s: item = %+v", kind, got)
+		}
+	}
+}
+
+func TestCheckStoresRemoteResultsWhileDockerIsDown(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  web:\n    image: web:1\n")
+	e.deployed("web:1", "s", "web", "a", "none")
+	e.publish("web:1", "b", "none")
+	e.down = true
+	e.check(t)
+	e.down = false
+	if got := e.item(t, "s", "web"); got.Status != "update_available" || got.CheckedAt == nil {
+		t.Errorf("item = %+v", got)
+	}
+}
+
+// The service's own pull_policy must not pull the bad build again on rollback.
+func TestRollbackNeverPullsDespitePullPolicyAlways(t *testing.T) {
+	e := newEnv(t)
+	e.stack(t, "s", "services:\n  web:\n    image: web:1\n    pull_policy: always\n")
+	e.deployed("web:1", "s", "web", "old", "healthy")
+	e.publish("web:1", "new", "unhealthy")
+	e.check(t)
+	e.update(t, auto("s", "web"))
+	expect(t, "compose", e.composeCalls(), []string{"pull -- web", upArgs + "web", upArgs + "web"})
+	expect(t, "web", e.running("s", "web"), []string{"old"})
+}

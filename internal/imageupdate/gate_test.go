@@ -69,3 +69,11 @@ func TestGateWaitsForEveryReplica(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 }
+
+// A crash loop can look "running" at every poll; the restart count gives it away.
+func TestGateFailsOnRestarts(t *testing.T) {
+	_, got, _ := gateFor(t, "restarts", 1)
+	if got.OK || !strings.Contains(got.Reason, "restarting") || got.Waited > 10*time.Second {
+		t.Errorf("result = %+v", got)
+	}
+}
