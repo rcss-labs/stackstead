@@ -110,8 +110,6 @@ For contributors.
 | --- | --- |
 | [Richer compose forms](superpowers/specs/2026-10-18-stackstead-compose-forms-design.md) | `depends_on` with conditions, `env_file`, `secrets` and `profiles` in the form editor; support for compose override files. |
 | [Configuration history](superpowers/specs/2026-10-18-stackstead-config-history-design.md) | Timestamped revisions of a stack's compose files and `.env`, diffs between them, and restore after a preview (replaces the single `.bak`). |
-| [Image updates](superpowers/specs/2026-10-18-stackstead-image-updates-design.md) | Detect newer digests or tags, show what changed, and update one service or a stack, with a way back. |
-| [Notifications](superpowers/specs/2026-10-18-stackstead-notifications-design.md) | Telegram or webhook notifications for unhealthy services, restart loops, failed operations and low disk. |
 | [Reachability checks](superpowers/specs/2026-10-18-stackstead-reachability-checks-design.md) | Scheduled HTTP, TCP and DNS checks beyond Docker healthchecks, with history and alerts. |
 | [Volume and mount diagnostics](superpowers/specs/2026-10-18-stackstead-volume-diagnostics-design.md) | Per-mount diagnostics that flag the mistakes behind "permission denied" and silently empty data. |
 

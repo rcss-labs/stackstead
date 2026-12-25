@@ -63,7 +63,10 @@ access is equivalent to root. Treat the Stackstead login like a root password.
   and your IP address as any request does. Redirects are followed only to
   GitHub's own hosts. Set `update_check: false` (or `STACKSTEAD_UPDATE_CHECK=0`)
   on air-gapped hosts; Settings then shows "checks off". Nothing is ever
-  downloaded or installed by the server or the browser.
+  downloaded or installed by the server or the browser. This setting does not
+  cover the image update checks, which contact the registries of your images
+  every 6 hours by default: turn those off on the Updates screen (see
+  [Image updates](#image-updates)).
 - `stackstead upgrade` runs only from a terminal. It verifies the downloaded
   asset against the release's `SHA256SUMS` before using it, with the same
   limit as the install script: the sums come from the same release page, so
@@ -159,7 +162,8 @@ would give a root password to.
   the fingerprint of the certificate this server presents at its own advertised
   address (found by probing it) unless that certificate is publicly trusted.
 - Peer credentials cannot reach `/api/peers`, `/api/settings`, `/api/password`,
-  `/api/logout`, `/api/setup`, `/api/servers` or `/api/fleet`. Those answer
+  `/api/logout`, `/api/setup`, `/api/servers`, `/api/fleet`, `/api/notifications`
+  or the notification rules of a stack or service. Those answer
   403 `peer_forbidden`. This stops a connected server from chaining further
   or changing this server's settings by accident. **It is not a security
   boundary.** A peer can read this server's database through the file browser
@@ -365,8 +369,9 @@ A signed-in user can make the server send requests to any URL, including
 addresses on your network and on loopback; this is intended, and signed-in
 users are already root-equivalent. A saved webhook's signing secret and
 header values stay with its server: when the scheme, host or port of the URL
-changes, for a save or a test, they must be entered again. Connected servers cannot read
-or change notification settings.
+changes, for a save or a test, they must be entered again. Connected servers are refused the
+notification routes, which like the other refusals is a guard against accidents and not a
+security boundary: the tokens are stored in this server's database in plain text.
 
 ## Backups and restore
 

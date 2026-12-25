@@ -14,7 +14,7 @@ import (
 func settingsCommand() *Command {
 	return &Command{
 		Name:  "settings",
-		Short: "Server settings: the metrics token and the account password",
+		Short: "Server settings: notifications, the metrics token and the account password",
 		Sub: []*Command{
 			{
 				Name:  "metrics-token",

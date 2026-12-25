@@ -250,7 +250,10 @@ and no session cookie:
 A credential that is no longer paired gets `401 {"error": "...", "code": "peer_not_paired"}`.
 A peer credential is refused with `403 {"code": "peer_forbidden"}` on
 `/api/peers`, `/api/settings`, `/api/password`, `/api/logout`, `/api/setup`,
-`/api/servers` and `/api/fleet`.
+`/api/servers`, `/api/fleet`, `/api/notifications` and the notification rules of a
+stack or service (`/api/stacks/{name}/notifications`,
+`/api/stacks/{name}/services/{service}/notifications`). `PUT /api/updates/settings`
+answers 403 to a peer too, and `GET /api/alerts` leaves out `notify_failing`.
 
 Forwarding, with a session cookie:
 

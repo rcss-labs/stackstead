@@ -76,7 +76,7 @@ without a platform to maintain.
   Docker events.
 - **What needs you, first.** Each screen opens with a plain answer and a ranked
   list of problems with the likely fix, and says so when it cannot confirm health.
-- **Notifications.** Telegram or webhook messages when a service turns unhealthy or crash-loops, an operation fails or the disk runs low, and again once it is fixed.
+- **Notifications.** Telegram or webhook messages when a service turns unhealthy or crash-loops, an operation fails or the disk runs low, and again once a service or the disk has recovered.
 - **Activity.** Docker events, operations, actions and backup runs in one timeline,
   stating how far back each source reaches.
 - **Ports directory.** Every published port on the host, and the next free one.
@@ -171,7 +171,7 @@ command: install 0.3.0 once the old way (run the script again, or install the ne
   `sudo apt install ./stackstead_<version>_amd64.deb` or
   `sudo dnf install ./stackstead-<version>-1.x86_64.rpm`. The binary lands in
   `/usr/bin/stackstead` and the service starts right away.
-- **macOS (Intel and Apple silicon):** the script above, or the universal `.pkg`. The
+- **macOS 13 or later (Intel and Apple silicon):** the script above, or the universal `.pkg`. The
   package is not signed with an Apple Developer ID yet, so Gatekeeper blocks a
   double-click: right-click it and choose **Open**, or run
   `sudo installer -pkg stackstead_<version>_darwin.pkg -target /`. Stackstead runs as a

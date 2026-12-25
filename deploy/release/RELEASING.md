@@ -116,7 +116,7 @@ Always include the Gatekeeper block and the checksums:
 
     curl -fsSL https://github.com/rcss-labs/stackstead/releases/latest/download/install.sh | sudo sh
 
-Or use the `.deb`, `.rpm` or macOS `.pkg` below. Details: docs/install.md.
+Or use the `.deb`, `.rpm` or macOS `.pkg` below. macOS 13 or later is required. Details: docs/install.md.
 
 ## macOS package
 
