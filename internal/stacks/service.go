@@ -50,6 +50,16 @@ type ContainerSource interface {
 	Containers(ctx context.Context) ([]engine.Container, error)
 }
 
+// refresher is a ContainerSource that keeps a snapshot and can bring it up to
+// date on request; satisfied by *state.Cache.
+type refresher interface {
+	Refresh(ctx context.Context) error
+}
+
+// refreshTimeout bounds how long the end of an operation waits for the status
+// snapshot to catch up.
+const refreshTimeout = 3 * time.Second
+
 type Deps struct {
 	Registry     *Registry
 	Ops          *Ops
@@ -362,11 +372,29 @@ func projectTaken(project, owner string) error {
 // unavailable; an unreachable engine makes the rest unknown. Neither fails
 // the call.
 func (s *Service) List(ctx context.Context) ([]Summary, error) {
+	return s.listFrom(ctx, s.source.Containers)
+}
+
+// ListFresh is List with the statuses read from the engine instead of the
+// snapshot, for decisions that must not rest on an older state. When the
+// engine cannot list its containers it answers like List.
+func (s *Service) ListFresh(ctx context.Context) ([]Summary, error) {
+	return s.listFrom(ctx, func(ctx context.Context) ([]engine.Container, error) {
+		containers, err := s.engine.Containers(ctx)
+		if err == nil || ctx.Err() != nil {
+			return containers, err
+		}
+		s.log.Warn("could not read the containers from docker; using the last known state", "err", err)
+		return s.source.Containers(ctx)
+	})
+}
+
+func (s *Service) listFrom(ctx context.Context, read func(context.Context) ([]engine.Container, error)) ([]Summary, error) {
 	entries, err := s.reg.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	containers, engErr := s.source.Containers(ctx)
+	containers, engErr := read(ctx)
 	if engErr != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -495,6 +523,23 @@ var composeArgs = map[string][]string{
 	"start":   {"start"},
 }
 
+// runCompose runs a compose command that can change containers and then waits,
+// up to refreshTimeout, for the status snapshot to show the result. It does so
+// after a failed or cancelled command too, since that may have changed some
+// containers. The operation ends only afterwards, so whoever sees it finished
+// also reads its result.
+func (s *Service) runCompose(ctx context.Context, file string, args []string, out func(string)) error {
+	err := s.compose.Run(ctx, file, args, out)
+	if r, ok := s.source.(refresher); ok {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+		defer cancel()
+		if rerr := r.Refresh(rctx); rerr != nil {
+			s.log.Warn("could not refresh the container state after compose", "err", rerr)
+		}
+	}
+	return err
+}
+
 // Act starts a lifecycle action as an operation.
 func (s *Service) Act(ctx context.Context, stack, action string) (Operation, error) {
 	args, ok := composeArgs[action]
@@ -532,7 +577,7 @@ func (s *Service) Act(ctx context.Context, stack, action string) (Operation, err
 		if args == nil { // nothing left for compose to pull
 			return nil
 		}
-		return s.compose.Run(ctx, e.ComposePath, args, out)
+		return s.runCompose(ctx, e.ComposePath, args, out)
 	})
 }
 
@@ -596,7 +641,7 @@ func (s *Service) StartAfterBackup(ctx context.Context, stack string, out func(s
 		return err
 	}
 	defer unlock()
-	return s.compose.Run(ctx, e.ComposePath, composeArgs["start"], out)
+	return s.runCompose(ctx, e.ComposePath, composeArgs["start"], out)
 }
 
 // StopForRestore runs `docker compose stop` for a stack a backup restore is
@@ -608,7 +653,7 @@ func (s *Service) StopForRestore(ctx context.Context, stack string, out func(str
 		return err
 	}
 	defer unlock()
-	return s.compose.Run(ctx, e.ComposePath, composeArgs["stop"], out)
+	return s.runCompose(ctx, e.ComposePath, composeArgs["stop"], out)
 }
 
 // StartRestored brings a restored stack up with the same arguments as the
@@ -638,7 +683,7 @@ func (s *Service) StartRestored(ctx context.Context, stack string, out func(stri
 	if args == nil {
 		return nil
 	}
-	return s.compose.Run(ctx, e.ComposePath, args, out)
+	return s.runCompose(ctx, e.ComposePath, args, out)
 }
 
 // ActService rebuilds and restarts one service with `up -d --build --no-deps`,
@@ -690,7 +735,7 @@ func (s *Service) ActService(ctx context.Context, stack, service, action string)
 		if err := s.ensureLibrary(ctx, refs, out); err != nil {
 			return err
 		}
-		return s.compose.Run(ctx, e.ComposePath, args, out)
+		return s.runCompose(ctx, e.ComposePath, args, out)
 	})
 }
 
@@ -756,7 +801,7 @@ func (s *Service) Remove(ctx context.Context, stack string, withVolumes bool) (O
 	return s.ops.Start(stack, "remove", func(ctx context.Context, out func(string)) error {
 		if missing {
 			out("compose file is missing; unregistering without running compose down")
-		} else if err := s.compose.Run(ctx, e.ComposePath, args, out); err != nil {
+		} else if err := s.runCompose(ctx, e.ComposePath, args, out); err != nil {
 			return err
 		}
 		if err := s.reg.Remove(ctx, stack); err != nil && !errors.Is(err, ErrStackNotFound) {

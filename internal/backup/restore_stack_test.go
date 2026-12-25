@@ -791,3 +791,16 @@ func TestArchiveManifestOfEncryptedArchiveIsDisplayOnly(t *testing.T) {
 		t.Fatalf("manifest = %+v, %v", m.Encryption, err)
 	}
 }
+
+func TestStackRestoreStopsAStackStartedSinceTheStatusSnapshot(t *testing.T) {
+	e := newRestoreEnv(t)
+	compose := e.existingStack(t, "web", "compose.yaml", "services: {app: {image: old}}\n", true)
+	e.stacks.snapshot = []stacks.Summary{{Name: "web", Status: stacks.StatusStopped}}
+	ref := e.addArchive(t, webFixture(compose, true))
+	if op := e.run(t, StackRestoreRequest{Archive: ref, Stack: "web", Files: true, Volumes: true}); op.State != stacks.OpSucceeded {
+		t.Fatalf("operation = %+v", op)
+	}
+	if calls := e.eng.changes(); !slices.Contains(calls, "stack-stop:web") {
+		t.Errorf("volumes were overwritten without stopping the running stack: %v", calls)
+	}
+}

@@ -660,7 +660,7 @@ func (sr *stackRestore) execute() error {
 
 // stopIfRunning stops the existing target stack when it is running.
 func (sr *stackRestore) stopIfRunning() error {
-	list, err := sr.r.d.Stacks.List(sr.ctx)
+	list, err := sr.r.d.Stacks.ListFresh(sr.ctx)
 	if err != nil {
 		return fmt.Errorf("list stacks: %w", err)
 	}

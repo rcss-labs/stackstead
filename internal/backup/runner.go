@@ -49,6 +49,9 @@ const (
 // StackControl is the part of stacks.Service the runner uses.
 type StackControl interface {
 	List(ctx context.Context) ([]stacks.Summary, error)
+	// ListFresh is the stack list with statuses read from Docker now, not from
+	// a snapshot that may predate the last operation.
+	ListFresh(ctx context.Context) ([]stacks.Summary, error)
 	Mounts(ctx context.Context, stack string) ([]stacks.Mount, error)
 	// ImageRefs also names the services that only build, when no container shows their image.
 	ImageRefs(ctx context.Context, stack string) (refs, buildOnly []string, err error)
@@ -572,7 +575,7 @@ func (j *job) writeStackFiles(aw *Writer) error {
 	if err != nil {
 		return err
 	}
-	summaries, err := d.Stacks.List(ctx)
+	summaries, err := d.Stacks.ListFresh(ctx)
 	if err != nil {
 		return fmt.Errorf("list stacks: %w", err)
 	}
