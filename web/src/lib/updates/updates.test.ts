@@ -21,6 +21,11 @@ describe('statusTags', () => {
     expect(tag).toMatchObject({ text: 'not found', tone: 'danger', title: 'manifest unknown' });
   });
 
+  it('does not advertise a newer tag that is skipped', () => {
+    const newerTags = { patch: '', minor: '10.10', major: '11.0' };
+    expect(texts(updateItem({ status: 'up_to_date', newerTags, skipped: { digest: '', tag: '11.0' } }))).toEqual(['newer: 10.10']);
+  });
+
   it('counts a service that has not been checked yet as not checked', () => {
     const item = updateItem({ status: 'unchecked', available: null });
     expect(texts(item)).toEqual(['not checked yet']);

@@ -46,7 +46,7 @@ export function statusTags(item: UpdateItem): StatusTag[] {
     ? { text: ERRORS[item.errorKind] ?? words(item.errorKind), tone: item.errorKind === 'rate_limited' ? 'warning' : 'danger', title: item.error }
     : undefined;
   if (item.status === 'error') return [error ?? { text: 'error', tone: 'danger', title: item.error }];
-  const newest = newerTagList(item)[0];
+  const newest = newerTagList(item).find((n) => n.tag !== item.skipped?.tag);
   const [text, tone] = STATUS[item.status] ?? [words(item.status), 'muted'];
   const main: StatusTag = newest && item.status === 'up_to_date' ? { text: `newer: ${newest.tag}`, tone: 'info' } : { text, tone };
   return error ? [main, error] : [main];
