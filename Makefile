@@ -62,7 +62,7 @@ MKRELEASE_EXTRAS = \
 # Release guard (issue #23): the binaries embed the Go standard library, so an older compiler
 # ships its known vulnerabilities whatever go.mod says. GO_RELEASE_MIN is the lowest patched
 # release; `binaries` (and so `release` and `dist`) refuse an older `go`. Raise it with go.mod's `go` line.
-GO_RELEASE_MIN ?= 1.26.12
+GO_RELEASE_MIN ?= 1.27.5
 check-go-version: ## Refuse to build release artifacts with a Go older than GO_RELEASE_MIN
 	@have=$$(go env GOVERSION | sed -e 's/^go//' -e 's/[^0-9.].*//'); \
 	[ -n "$$have" ] || { echo "cannot determine the Go version (go env GOVERSION)"; exit 1; }; \
@@ -106,7 +106,7 @@ endif
 # --- Packages (deb + rpm via nfpm). NFPM_VERSION is pinned to an exact release (never
 # latest) so builds are reproducible; `go run pkg@version` is verified by the Go sumdb and
 # needs no go.mod change. Override NFPM= to use a local nfpm binary.
-NFPM_VERSION := v2.43.1
+NFPM_VERSION := v2.49.2
 NFPM ?= go run github.com/goreleaser/nfpm/v2/cmd/nfpm@$(NFPM_VERSION)
 PKG_ARCHES ?= amd64 arm64
 # Version fields come from `mkrelease -print-version` (ver<TAB>pkgver<TAB>prerelease), the same
