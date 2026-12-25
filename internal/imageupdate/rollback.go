@@ -65,7 +65,7 @@ func (s *Service) Rollback(ctx context.Context, stack, service string) (stacks.O
 		if err != nil {
 			return err
 		}
-		r := &run{id: id, stack: stack, entry: info.entry, project: info.project, out: out, steps: []*step{st}}
+		r := &run{id: id, stack: stack, entry: info.entry, project: info.project, peers: info.services, out: out, steps: []*step{st}}
 		// The operation slot is held now: nothing else can move the record.
 		if now, found, err := s.cfg.Store.Rollback(record, stack, service); err != nil || !found || now != row {
 			return errors.Join(errors.New("the earlier image changed while the rollback was starting"), err,

@@ -884,3 +884,28 @@ func TestAbandonedTagChangePutsThePulledTagBack(t *testing.T) {
 		t.Errorf("web:1.1 points at %q\n%s", got, out)
 	}
 }
+
+// A container in another service's network namespace is cut off when that
+// service's container is replaced, so it is recreated too, on the image it runs.
+func TestServicesSharingANamespaceAreRecreatedToo(t *testing.T) {
+	for _, health := range []string{"healthy", "unhealthy"} {
+		e := newEnv(t)
+		e.stack(t, "s", "services:\n  vpn:\n    image: vpn:1\n  app:\n    image: app:1\n    network_mode: service:vpn\n  idle:\n    image: app:1\n    network_mode: service:vpn\n")
+		e.deployed("vpn:1", "s", "vpn", "vpn-old", "healthy")
+		e.deployed("app:1", "s", "app", "app-old", "healthy")
+		e.pulled("app:1", e.build("app:1", "app-new", "healthy")) // moved by someone's pull
+		e.publish("vpn:1", "vpn-new", health)
+		e.check(t)
+		op, out := e.update(t, auto("s", "vpn"))
+		pinned := "-f OVERRIDE up -d --no-deps --no-build --pull never --force-recreate -- app"
+		want := []string{"pull -- vpn", upArgs + "vpn", pinned}
+		if health == "unhealthy" {
+			want = append(want, upArgs+"vpn", pinned)
+		} else if op.State != stacks.OpSucceeded {
+			t.Errorf("op = %+v\n%s", op, out)
+		}
+		expect(t, health, e.composeCalls(), want)
+		expect(t, "app", e.running("s", "app"), []string{"app-old"})
+		expect(t, "idle", e.running("s", "idle"), nil)
+	}
+}

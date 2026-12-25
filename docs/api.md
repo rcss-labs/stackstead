@@ -703,7 +703,9 @@ v2.8.0) and 503 (Docker unavailable).
 For each service the current image is tagged
 `stackstead-rollback/<project>/<service>:previous`, then `pull` and
 `up -d --no-deps --no-build --pull never` run for that service only, keeping the
-number of replicas. **Health gate:** with a healthcheck every replica must
+number of replicas. The pull happens whatever the service's `pull_policy` is.
+Running services that use its network, IPC or PID namespace
+(`network_mode: service:…`) are recreated with it, on the image they run. **Health gate:** with a healthcheck every replica must
 report `healthy`; `unhealthy`, exit, restart or `healthTimeoutSeconds` fail it.
 **Without a healthcheck there is no real gate:** running containers count as
 success, so a service that exits on purpose (a one-off job) is reported failed.

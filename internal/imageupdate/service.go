@@ -175,6 +175,7 @@ type svcInfo struct {
 	build      bool
 	healthy    bool // the compose file declares a healthcheck
 	dependsOn  []string
+	joins      []string // services whose network, IPC or PID namespace it uses
 	pullPolicy string
 	ref        regclient.Reference
 	refErr     error
@@ -204,6 +205,9 @@ type resolvedConfig struct {
 		Build       json.RawMessage `json:"build"`
 		DependsOn   map[string]any  `json:"depends_on"`
 		PullPolicy  string          `json:"pull_policy"`
+		NetworkMode string          `json:"network_mode"`
+		IPC         string          `json:"ipc"`
+		PID         string          `json:"pid"`
 		Healthcheck *struct {
 			Test    any  `json:"test"`
 			Disable bool `json:"disable"`
@@ -269,6 +273,11 @@ func (s *Service) loadStack(ctx context.Context, e stacks.Entry) (stackInfo, err
 			svc.dependsOn = append(svc.dependsOn, dep)
 		}
 		slices.Sort(svc.dependsOn)
+		for _, mode := range []string{c.NetworkMode, c.IPC, c.PID} {
+			if target, ok := strings.CutPrefix(mode, "service:"); ok {
+				svc.joins = append(svc.joins, target)
+			}
+		}
 		if svc.image != "" {
 			svc.ref, svc.refErr = regclient.ParseReference(svc.image)
 		}

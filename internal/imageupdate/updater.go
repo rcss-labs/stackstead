@@ -325,6 +325,7 @@ type run struct {
 	stack   string
 	entry   stacks.Entry
 	project string
+	peers   []svcInfo // every service of the stack
 	out     func(string)
 	steps   []*step // the services this run recreated or is recreating
 }
@@ -344,7 +345,7 @@ func (s *Service) runUpdate(ctx context.Context, opID string, p plan, req Reques
 	if err != nil {
 		return err
 	}
-	r := &run{id: id, stack: req.Stack, entry: p.info.entry, project: p.info.project, out: out}
+	r := &run{id: id, stack: req.Stack, entry: p.info.entry, project: p.info.project, peers: p.info.services, out: out}
 	hash := req.Hash
 	var failure error
 	for _, t := range p.targets {
@@ -692,7 +693,54 @@ func (s *Service) recreate(ctx context.Context, r *run, st *step, override strin
 	if st.replicas > 1 {
 		args = append(args, "--scale", st.service+"="+strconv.Itoa(st.replicas))
 	}
-	return s.cfg.Compose.Run(ctx, r.entry.ComposePath, append(args, "--", st.service), out)
+	if err := s.cfg.Compose.Run(ctx, r.entry.ComposePath, append(args, "--", st.service), out); err != nil {
+		return err
+	}
+	return s.recreateJoined(ctx, r, st.service)
+}
+
+// recreateJoined recreates the running services that use a namespace of the
+// service just recreated: theirs went away with the old container, and
+// --no-deps leaves them there, running without a network.
+func (s *Service) recreateJoined(ctx context.Context, r *run, service string) error {
+	var containers []engine.Container
+	for _, peer := range r.peers {
+		if !slices.Contains(peer.joins, service) {
+			continue
+		}
+		if containers == nil {
+			var err error
+			if containers, err = s.cfg.Engine.Containers(ctx); err != nil {
+				return err
+			}
+		}
+		own := slices.DeleteFunc(serviceContainers(containers, r.project, peer.name), func(c engine.Container) bool { return c.State != "running" && c.State != "restarting" })
+		if len(own) == 0 {
+			continue
+		}
+		r.log(peer.name, "recreating: it uses a namespace of %s", service)
+		if err := s.recreatePeer(ctx, r, peer, own); err != nil {
+			return fmt.Errorf("%s, which uses a namespace of %s: %w", peer.name, service, err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) recreatePeer(ctx context.Context, r *run, peer svcInfo, own []engine.Container) error {
+	args := []string{"up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate"}
+	if len(own) > 1 {
+		args = append(args, "--scale", peer.name+"="+strconv.Itoa(len(own)))
+	}
+	// Its tag may have moved since it was created; this must not update it.
+	if img, err := s.cfg.Engine.InspectImage(ctx, peer.image); err != nil || img.ID != own[0].ImageID {
+		override, err := writeOverride(peer.name, own[0].ImageID, "missing")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(override)
+		args = append([]string{"-f", override}, args...)
+	}
+	return s.cfg.Compose.Run(ctx, r.entry.ComposePath, append(args, "--", peer.name), prefixed(r.out, peer.name))
 }
 
 // lockRef serializes moving a tag and creating containers from it, across

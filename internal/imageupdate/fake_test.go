@@ -435,6 +435,9 @@ func (w *world) Run(ctx context.Context, file string, args []string, _ func(stri
 		}
 	case "up":
 		iid := w.tags[ref]
+		if strings.HasPrefix(image, "sha256:") {
+			iid = image
+		}
 		if !w.local[iid] {
 			return fmt.Errorf("no such image: %s", image)
 		}
