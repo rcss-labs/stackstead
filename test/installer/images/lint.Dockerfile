@@ -1,8 +1,8 @@
 # Package lint image: lintian for the deb, rpmlint (plus rpm itself) for the rpm.
-# Base is pinned by the multi-arch index digest (debian:bookworm-slim at 2026-10-14) and
+# Base is pinned by the multi-arch index digest (debian:bookworm-slim at 2027-01-01) and
 # the tools by exact apt versions; the Makefile tags the built image with a hash of this
 # file so editing it rebuilds the image. If Debian retires these versions, bump all three.
-FROM debian:bookworm-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
